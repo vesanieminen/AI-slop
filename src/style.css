@@ -352,6 +352,16 @@ h1 {
   width: max-content;
   max-width: 90vw;
 }
+body[data-scene='flight'] #toast {
+  top: calc(var(--top) + var(--control) + 18px);
+  bottom: auto;
+}
+@media (max-width: 448px) {
+  body[data-scene='flight'] .brand {
+    font-size: 0;
+    gap: 0;
+  }
+}
 #toast.visible {
   transform: translate(-50%, 0);
   opacity: 1;
@@ -636,7 +646,16 @@ p {
     max-width: 137px;
   }
 }
+#speed {
+  gap: 0.55em;
+}
 @media (max-width: 350px) {
+  #speed span:last-child {
+    display: none;
+  }
+  #speed {
+    min-width: 45px;
+  }
   .brand {
     font-size: 10px;
     max-width: 110px;

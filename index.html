@@ -13,6 +13,10 @@
       property="og:description"
       content="Put on headphones and fly through a living cyberpunk metropolis."
     />
+    <meta
+      property="og:image:alt"
+      content="The Last City at twilight, with neon projections above a winding skyway"
+    />
     <meta property="og:type" content="website" />
     <meta property="og:image" content="https://vesanieminen.github.io/AI-slop/assets/preview.jpg" />
     <meta name="twitter:card" content="summary_large_image" />
@@ -58,6 +62,14 @@
       <symbol id="i-hide" viewBox="0 0 24 24">
         <path d="M3 3l18 18M6 7Q4 8 2 12q6 9 14 6M10 5q7-2 12 7l-3 4m-9-6a3 3 0 0 0 4 4" />
       </symbol>
+      <symbol id="i-orbit" viewBox="0 0 24 24">
+        <path d="M7 7.5C4 8.5 2 10.1 2 12c0 3 4.5 5.4 10 5.4S22 15 22 12c0-1.9-2-3.5-5-4.5" />
+        <path d="m6 4 2 3.2-3.2 2" />
+        <circle cx="12" cy="10" r="2.6" />
+      </symbol>
+      <symbol id="i-forward" viewBox="0 0 24 24">
+        <path d="M3 9V5h4m10 0h4v4M3 15v4h4m10 0h4v-4M7 12h3m4 0h3m-5-2v4" />
+      </symbol>
       <symbol id="i-camera" viewBox="0 0 24 24">
         <path d="M3 7h4l2-3h6l2 3h4q1 0 1 1v11H2V8q0-1 1-1z" />
         <circle cx="12" cy="12.5" r="4" />
@@ -86,6 +98,15 @@
             >
               <span class="meter" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
               <span id="sound-label">Sound off</span>
+            </button>
+            <button
+              hidden
+              class="glass round"
+              id="angle"
+              aria-label="Switch to forward view"
+              title="Switch to forward view (C)"
+            >
+              <svg><use href="#i-forward" /></svg>
             </button>
             <button class="glass round" id="share" aria-label="Share" title="Share this view">
               <svg><use href="#i-share" /></svg>
@@ -123,7 +144,9 @@
               <button class="glass round" id="shuffle" aria-label="New route" title="New route (R)">
                 <svg><use href="#i-shuffle" /></svg>
               </button>
-              <button class="glass" id="speed" title="Change speed">1× speed</button>
+              <button class="glass" id="speed" title="Change speed">
+                <span>1×</span> <span>speed</span>
+              </button>
             </div>
           </div>
           <div class="actions">
@@ -168,9 +191,14 @@
           <label for="motion">Reduce motion</label><input id="motion" type="checkbox" role="switch" />
         </div>
         <div class="line">
-          <label for="quality">Resolution</label
+          <label for="bloom">Lens bloom</label
+          ><input id="bloom" type="range" min="0" max="200" value="100" />
+        </div>
+        <div class="line">
+          <label for="quality">Graphics</label
           ><select id="quality">
             <option value="auto">Adaptive</option>
+            <option value="ultra">Ultra</option>
             <option value="high">High</option>
             <option value="low">Battery saver</option>
           </select>

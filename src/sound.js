@@ -91,6 +91,7 @@ export class Soundtrack {
   mode = 0
   flying = false
   paused = false
+  speed = 1
   rand = random(132)
   level(key, value) {
     this.values[key] = value
@@ -244,7 +245,17 @@ export class Soundtrack {
     }
     this.noise(this.gain(this.rain, 1.6), 0, 0, this.rainNoise)
     this.noise(this.filter(this.engine, 'lowpass', 155), 0)
-    this.noise(this.filter(this.gain(this.engine, 0.22), 'bandpass', 420), 0)
+    this.intake = this.filter(this.gain(this.engine, 0.22), 'bandpass', 420)
+    this.noise(this.intake, 0)
+    // Two counter-rotating impellers, detuned just enough to beat slowly.
+    this.impellers = [-0.65, 0.65].map((x) => {
+      const o = ctx.createOscillator()
+      o.type = 'triangle'
+      o.frequency.value = 73.42 + x * 0.4
+      o.connect(this.gain(this.pan(this.engine, x), 0.047))
+      o.start()
+      return o
+    })
     this.scene(this.index, this.mode, this.flying, this.paused)
     this.start = ctx.currentTime + 0.06
     this.step = 0
@@ -252,13 +263,23 @@ export class Soundtrack {
     this.engineTime = -10
     this.timer = setInterval(() => this.schedule(), 70)
   }
+  throttle(speed) {
+    this.speed = speed
+    if (!this.ctx) return
+    const t = this.ctx.currentTime
+    const power = this.paused ? 0 : speed
+    this.engine.gain.setTargetAtTime(this.flying ? (power > 0 ? 0.19 + 0.092 * power : 0.04) : 0, t, 0.46)
+    this.intake.frequency.setTargetAtTime(190 + power * 230, t, 0.32)
+    const hz = power > 0 ? { 0.5: 55, 1: 73.42, 1.5: 97.99, 2: 110 }[power] : 36.71
+    this.impellers.forEach((o, i) => o.frequency.setTargetAtTime(hz + (i - 0.5) * 0.51, t, 0.39))
+  }
   scene(index, mode, flying, paused) {
     Object.assign(this, { index, mode, flying, paused })
     if (!this.ctx) return
     const t = this.ctx.currentTime
     this.rain.gain.setTargetAtTime([[0.046, 0, 0.033, 0][index], 0.005, 0.086, 0][mode], t, 0.75)
     this.wind.gain.setTargetAtTime([0.14, 0.18, 0.094, 0.15][index], t, 1)
-    this.engine.gain.setTargetAtTime(flying && !paused ? 0.29 : 0, t, 0.78)
+    this.throttle(this.speed)
     this.nextEnv = t + 2.2
   }
   schedule() {

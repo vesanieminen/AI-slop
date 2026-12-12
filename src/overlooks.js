@@ -1,6 +1,8 @@
 import * as T from 'three'
+import { cinematic, radiometry } from './optics.js'
 import { Lights, Rain, colors, districts, random, panel, texture, vertex, clamp, dispose } from './world.js'
-import { makeSigns, hologram } from './signage.js'
+import { makeSigns, hologram, shrineProjection } from './signage.js'
+import { geometry } from './kestrel.js'
 import { makeRoutes, stream } from './traffic.js'
 
 // Camera survey in pixels of the reference gate. The third coordinate is range.
@@ -360,7 +362,9 @@ function facade(edge, side, mat) {
 }
 const near = 55
 
-const backdrop = /* glsl */ `
+const backdrop =
+  radiometry +
+  /* glsl */ `
   uniform sampler2D city;
   uniform float t,district,mode,flash;
   varying vec2 vUv;
@@ -413,7 +417,7 @@ const backdrop = /* glsl */ `
       col+=vec3(.57,.19,.04)*sky*(.25+.75*bright);
     }
     col+=flash*vec3(.53,.69,.97)*(.2+bright*1.2)*(.21+sky);
-    gl_FragColor=vec4(col,1.);
+    gl_FragColor=vec4(radiance(col),1.);
   }`
 
 function mistField(view, index) {
@@ -444,7 +448,7 @@ function mistField(view, index) {
         vec2 st=(vUv*vec2(4.,2.)-vec2(t*.35,t*.12))*.008;
         float value=texture2D(field,st).r*.5+texture2D(field,st*2.3).r*.3+texture2D(field,st*6.2).r*.2;
         float falloff=max(0.,1.-length(vUv*2.-1.));
-        gl_FragColor=vec4(tint,falloff*.19*smoothstep(.25,.78,value));
+        gl_FragColor=vec4(tint,falloff*.068*smoothstep(.25,.78,value));
       }`,
   })
   shader.addEventListener('dispose', () => noise.dispose())
@@ -501,7 +505,13 @@ function petals() {
 
 export async function overview(index) {
   const view = views[index]
-  const [city, atlas] = await Promise.all([texture(districts[index].id), view.ad ? makeSigns() : null])
+  const post = cinematic()
+  const [city, atlas, geo, antlers] = await Promise.all([
+    texture(districts[index].id),
+    view.ad ? makeSigns() : null,
+    geometry('courier'),
+    index === 2 ? shrineProjection() : null,
+  ])
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera((2 * Math.atan(H / 2000) * 180) / Math.PI, W / H, 0.1, 1500)
   const uniforms = {
@@ -531,6 +541,18 @@ export async function overview(index) {
     wall.position.x = -side * near * 0.063
     scene.add(wall)
   }
+  if (antlers) {
+    const tower = panel(
+      [
+        [784, 245],
+        [958, 245],
+        [958, 519],
+        [784, 519],
+      ].map(([x, y]) => project(x, y, 755)),
+      antlers,
+    )
+    scene.add(tower)
+  }
   const rotation = index === 1 ? [3, 2, 7, 0, 4, 6, 2, 5, 3, 7, 4, 2] : [5, 4, 2, 7, 6, 3]
   let sign
   if (view.ad) {
@@ -551,7 +573,7 @@ export async function overview(index) {
   const blossoms = index === 2 ? petals() : null
   scene.add(lights, rain, mist)
   if (blossoms) scene.add(blossoms)
-  const routes = makeRoutes(view.routes, project, scene)
+  const routes = makeRoutes(view.routes, project, scene, geo, city)
   const streams =
     view.roads?.map((path, i) =>
       stream(path, index === 0 ? 95 : 15, index === 0 ? 11 : 6, lights, project, !!i),
@@ -595,6 +617,7 @@ export async function overview(index) {
       sign.uniforms.time.value = t
       sign.uniforms.id.value = rotation[Math.floor(t / 10) % rotation.length]
     }
+    if (antlers) antlers.uniforms.time.value = t
     uniforms.t.value = t
     uniforms.mode.value = mode
     uniforms.flash.value = flash
@@ -609,7 +632,13 @@ export async function overview(index) {
       lights.addLight(v, d * (i % 4 ? 0.028 : 0.049), colors.red, 0.12 + 0.95 * pulse)
     })
     lights.flush(h)
-    renderer.render(scene, camera)
+    post.render(renderer, scene, camera, state)
   }
-  return { render, dispose: () => dispose(scene) }
+  return {
+    render,
+    dispose: () => {
+      post.dispose()
+      dispose(scene)
+    },
+  }
 }

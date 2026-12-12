@@ -47,6 +47,9 @@ let atmosphere = Math.max(0, modes.indexOf(params.get('sky')))
 let reduced = prefs.get('motion', matchMedia('(prefers-reduced-motion: reduce)').matches)
 let quality = prefs.get('quality', 'auto'),
   resolution = 1
+// Begin conservatively on mobile and respond to measured frame time.
+const compactGPU = matchMedia('(pointer:coarse)').matches || (navigator.deviceMemory ?? 8) < 4
+let autoTier = compactGPU ? 1 : 2
 const view = $('#view')
 const resetPose = () => ({ x: 0, y: 0, zoom: 1, hoverX: 0, hoverY: 0 })
 const target = resetPose()
@@ -59,6 +62,10 @@ const state = {
   flash: 0,
   rainfall: 0,
   reduced,
+  firstPerson: params.get('view') === 'forward',
+  thrust: 1,
+  tier: autoTier,
+  lens: clamp(prefs.get('bloom', 1), 0, 2),
   look: resetPose(),
   passBy: (x, range) => sound.passBy(x, range),
   crossing: () => sound.crossing(),
@@ -72,15 +79,29 @@ function toast(message, ms = 2400) {
   toastTimer = setTimeout(() => $('#toast').classList.remove('visible'), ms)
 }
 function resize() {
-  const scale = quality === 'high' ? Math.min(devicePixelRatio, 2) : quality === 'low' ? 0.68 : resolution
-  const pixels = quality === 'high' ? 8000000 : flying ? 2300000 : 3600000
-  const ratio = Math.min(scale, Math.sqrt(pixels / (innerWidth * innerHeight)))
-  state.w = Math.round(innerWidth * ratio)
-  state.h = Math.round(innerHeight * ratio)
+  state.tier = { high: 2, ultra: 3, low: 0 }[quality] ?? autoTier
+  const scale =
+    quality === 'auto'
+      ? resolution
+      : quality === 'low'
+        ? 0.76
+        : quality === 'ultra'
+          ? Math.min(3, Math.max(1.25, devicePixelRatio))
+          : Math.min(devicePixelRatio, 2)
+  const pixels = [1900000, 2800000, 4750000, 8400000][state.tier] * (flying || state.tier === 3 ? 1 : 1.55)
+  const limit = renderer?.capabilities?.maxTextureSize ?? 8192
+  const ratio = Math.min(
+    scale,
+    limit / Math.max(innerWidth, innerHeight),
+    Math.sqrt(pixels / (innerWidth * innerHeight)),
+  )
+  state.w = Math.max(1, Math.round(innerWidth * ratio))
+  state.h = Math.max(1, Math.round(innerHeight * ratio))
   renderer?.setSize(state.w, state.h, false)
 }
 window.addEventListener('resize', resize)
 function reset() {
+  if (flying && !state.firstPerson) state.look.x -= Math.round(state.look.x / 2) * 2
   Object.assign(target, resetPose())
 }
 function address() {
@@ -89,19 +110,31 @@ function address() {
   url.hash = ''
   if (id || flying) url.searchParams.set('district', districts[id].id)
   if (flying) url.searchParams.set('seed', seed)
+  if (flying && state.firstPerson) url.searchParams.set('view', 'forward')
   if (atmosphere) url.searchParams.set('sky', modes[atmosphere])
   history.replaceState(null, '', url)
 }
 function updateLabels() {
   $('#districts').hidden = flying
   $('#piloting').hidden = !flying
+  $('#angle').hidden = !flying
+  icon('#angle', state.firstPerson ? 'orbit' : 'forward')
+  const cameraHint = state.firstPerson ? 'Switch to chase view' : 'Switch to forward view'
+  $('#angle').setAttribute('aria-label', cameraHint)
+  $('#angle').title = cameraHint + ' (C)'
+  if (!fallback)
+    $('.hint').textContent =
+      flying && !state.firstPerson
+        ? 'Drag to orbit the Kestrel. Pinch or scroll to zoom. Double-tap to reset. Press C to switch cameras.'
+        : 'Drag to look around. Scroll or pinch to zoom. Double-tap to reset your view.'
   $('#fly').classList.toggle('exit', flying)
   $('#fly span').textContent = flying ? 'End flight' : 'Start flight'
   icon('#fly', flying ? 'close' : 'fly')
   $('#label').textContent = flying ? 'Route ' + String(seed).padStart(6, '0') : 'District 0' + (id + 1)
   $('h1').textContent = districts[id].name
   document.querySelectorAll('#steps button').forEach((el, i) => el.setAttribute('aria-current', i === id))
-  $('#speed').textContent = speed + '× speed'
+  $('#speed span').textContent = speed + '×'
+  $('#speed').setAttribute('aria-label', 'Flight speed ' + speed + ' times. Change speed')
   icon('#pause', paused ? 'play' : 'pause')
   $('#pause').title = paused ? 'Resume flight (Space)' : 'Pause flight (Space)'
   $('#pause').setAttribute('aria-label', paused ? 'Resume flight' : 'Pause flight')
@@ -118,11 +151,12 @@ function render(now) {
   const interval = Math.max(0, (now - last) * 0.001)
   const dt = Math.min(interval, 0.12)
   last = now
-  if (!scene || document.hidden) return
+  if (!scene || document.hidden || gl?.isContextLost()) return
   const look = state.look
   for (const key in look) look[key] = smooth(look[key], target[key], reduced ? 30 : 6, dt)
   if (!reduced || (flying && !paused)) state.t += dt
   state.dt = paused ? 0 : dt * speed
+  state.thrust = smooth(state.thrust, paused ? 0 : speed, 6, dt)
   state.mode = atmosphere
   state.reduced = reduced
   state.rainfall = [districts[id].rain, 0.025, 1, 0][atmosphere]
@@ -136,16 +170,26 @@ function render(now) {
   } else thunder = 0
   thunder = Math.max(0, thunder - dt)
   state.flash = thunder * 0.56 * (0.5 + 0.5 * Math.sin(thunder * 28))
-  if (!working && quality === 'auto' && dt > 0 && (!reduced || flying)) {
+  if (!working && quality === 'auto' && dt > 0 && (!reduced || (flying && !paused))) {
     elapsed += interval
     frames++
     if (elapsed > 2.8 || (frames >= 4 && frames / elapsed < 13)) {
       const rate = frames / elapsed
       const old = resolution
+      const oldTier = autoTier
       const min = flying ? Math.min(0.81, 740 / Math.max(innerWidth, innerHeight)) : 0.87
-      if (rate < 25) resolution = Math.max(min, resolution * (rate < 13 ? 0.61 : 0.8))
-      if (rate > 52) resolution = Math.min(Math.max(1, devicePixelRatio), resolution + 0.12)
-      if (old !== resolution) resize()
+      if (rate < 31) {
+        if (rate < 19 || resolution <= 0.91) autoTier = Math.max(0, autoTier - 1)
+        if (rate < 19 || oldTier === autoTier)
+          resolution = Math.max(min, resolution * (rate < 14 ? 0.67 : 0.85))
+      } else if (rate > 54) {
+        if (resolution < 1) resolution = Math.min(1, resolution + 0.13)
+        else if (autoTier < 2) autoTier++
+        else if (resolution < Math.min(2, Math.max(1, devicePixelRatio)))
+          resolution = Math.min(2, devicePixelRatio, resolution + 0.12)
+        else if (!compactGPU && rate > 58) autoTier = 3
+      }
+      if (old !== resolution || oldTier !== autoTier) resize()
       elapsed = frames = 0
     }
   }
@@ -155,7 +199,9 @@ function render(now) {
 function tick(now) {
   if (
     !document.hidden &&
-    (!reduced || flying || Object.keys(target).some((k) => Math.abs(target[k] - state.look[k]) > 0.0001))
+    (!reduced ||
+      (flying && (!paused || state.thrust > 0.001)) ||
+      Object.keys(target).some((k) => Math.abs(target[k] - state.look[k]) > 0.0001))
   )
     render(now)
   requestAnimationFrame(tick)
@@ -188,21 +234,32 @@ async function travel(index, flight = false, route = seed, first = false) {
     scene = next
     id = index
     flying = flight
+    if (!flight) state.firstPerson = false
     paused = false
     seed = route
     reset()
     Object.assign(state.look, target)
     updateLabels()
+    // Once Start flight becomes End flight, keep keyboard focus on the
+    // relevant transport control so Space pauses the newly started route.
+    if (flying && document.activeElement === $('#fly')) $('#pause').focus({ preventScroll: true })
     sound.scene(id, atmosphere, flying, paused)
     state.t = 0
-    resolution = Math.min(devicePixelRatio, flying ? 1 : 1.55)
+    autoTier = compactGPU ? 1 : 2
+    resolution = Math.min(devicePixelRatio, flying ? 1.16 : 1.7)
     frames = elapsed = 0
     resize()
     last = performance.now()
     render(last)
     $('#poster').hidden = true
     document.body.dataset.scene = flying ? 'flight' : districts[id].id
-    if (!first && flying) toast('Drag to look around  ·  Double-tap to center', 3100)
+    if (!first && flying)
+      toast(
+        state.firstPerson
+          ? 'Drag to look around  ·  Double-tap to center'
+          : 'Drag to orbit  ·  Pinch or scroll to zoom',
+        3100,
+      )
   } catch (e) {
     console.error(e)
     toast('Could not load this view. Try again.', 4000)
@@ -240,6 +297,14 @@ districts.forEach((d, i) => {
 on('#next', () => step(1))
 on('#prev', () => step(-1))
 on('#fly', () => travel(id, !flying))
+on('#angle', () => {
+  state.firstPerson = !state.firstPerson
+  reset()
+  Object.assign(state.look, target)
+  updateLabels()
+  toast(state.firstPerson ? 'Forward view' : 'Chase view  ·  Drag to orbit', 1600)
+  render(performance.now())
+})
 on('#shuffle', () => travel(id, true, newSeed()))
 on('#pause', () => {
   paused = !paused
@@ -248,6 +313,7 @@ on('#pause', () => {
 })
 on('#speed', () => {
   speed = { 1: 1.5, 1.5: 2, 2: 0.5, 0.5: 1 }[speed]
+  sound.throttle(speed)
   updateLabels()
 })
 
@@ -279,7 +345,10 @@ view.onpointermove = (e) => {
   p.y = e.clientY
   if (dist) target.zoom = clamp((target.zoom * separation()) / dist, 1, 2.7)
   else {
-    target.x = clamp(target.x - (dx * 2.7) / innerWidth, -1, 1)
+    target.x =
+      flying && !state.firstPerson
+        ? target.x - (dx * 1.72) / innerWidth
+        : clamp(target.x - (dx * 2.7) / innerWidth, -1, 1)
     target.y = clamp(target.y - (dy * 2.7) / innerHeight, -1, 1)
   }
 }
@@ -341,6 +410,12 @@ $('#weather').onchange = (e) => {
   nextThunder = 2.5
   sound.scene(id, atmosphere, flying, paused)
   address()
+  render(performance.now())
+}
+$('#bloom').value = Math.round(state.lens * 100)
+$('#bloom').oninput = (e) => {
+  state.lens = Number(e.target.value) * 0.01
+  prefs.set('bloom', state.lens)
   render(performance.now())
 }
 $('#quality').value = quality
@@ -436,6 +511,7 @@ window.addEventListener('keydown', (e) => {
     e.preventDefault()
     $('#pause').click()
   }
+  if (key === 'c' && flying) $('#angle').click()
   if (key === 'r' && flying) $('#shuffle').click()
   if (key === 'm') toggleSound()
   if (key === 's') $('#settings').click()
@@ -446,6 +522,7 @@ updateLabels()
 if (fallback) {
   renderer = canvasRenderer()
   $('#fly').hidden = true
+  $('#bloom').closest('.line').hidden = true
   $('.hint').textContent =
     '3D flight requires WebGL 2. You can still explore all four districts, zoom and play the soundtrack.'
   if (params.has('seed')) toast('3D flight needs WebGL 2. Showing the district instead.', 5000)
@@ -453,7 +530,10 @@ if (fallback) {
   renderer = new WebGLRenderer({ canvas: gpuCanvas, context: gl })
 }
 view.prepend(renderer.domElement)
-renderer.domElement.addEventListener('webglcontextrestored', () => render(performance.now()))
+renderer.domElement.addEventListener('webglcontextrestored', () => {
+  scene?.invalidate?.()
+  render(performance.now())
+})
 window.addEventListener('resize', () => render(performance.now()))
 travel(id, !fallback && params.has('seed'), seed, true)
 requestAnimationFrame(tick)

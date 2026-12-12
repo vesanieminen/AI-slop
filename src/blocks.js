@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { random, colors } from './world.js'
-import { landmarks } from './landmarks.js'
+import { fittings, mounting } from './fittings.js'
+import { landmarks, signalTower } from './landmarks.js'
 
 // All static structures in a block are packed into a single geometry. UVs are
 // in world metres except for signs. Material numbers select a shader surface.
@@ -12,6 +13,26 @@ const accents = [
   [1, 0.36, 0.076],
   [0.72, 0.92, 1],
   [1, 0.065, 0.09],
+]
+// Dominant spill colours for the two billboard atlases. Positions and
+// intensity are stored with the streamed geometry, shared by all cameras.
+const adTints = [
+  [0.16, 0.83, 1],
+  [0.14, 0.91, 1],
+  [1, 0.09, 0.19],
+  [1, 0.29, 0.042],
+  [0.1, 0.38, 1],
+  [1, 0.045, 0.36],
+  [1, 0.58, 0.21],
+  [0.024, 1, 0.76],
+  [1, 0.029, 0.31],
+  [0.05, 0.82, 1],
+  [1, 0.048, 0.009],
+  [0.088, 0.21, 1],
+  [1, 0.32, 0.021],
+  [1, 0.028, 0.38],
+  [0.13, 1, 0.092],
+  [1, 0.24, 0.046],
 ]
 const gray = [0.09, 0.12, 0.17]
 const asphalt = [0.04, 0.054, 0.083]
@@ -27,16 +48,29 @@ export function avenue(seed, district) {
   const y = (s) => 85 + 19 * Math.sin(s * 0.0034 + p)
   const lift = (s) => 0.5 + 0.5 * Math.sin(s * 0.00183 - 0.17 + 0.4 * Math.sin(s * 0.002 + p))
   const height = (s) =>
-    y(s) + 45 + lift(s) * 234 + (district === 3 ? 55 : 0) + 19 * Math.sin(s * 0.0047 + p)
+    district === 1
+      ? 64 + 141 * lift(s) ** 1.33 + 12 * Math.sin(s * 0.0023) ** 2
+      : y(s) + 47 + lift(s) * 147 + (district === 3 ? 55 : 0) + 13 * Math.sin(s * 0.0047 + p)
   return { x, y, height, spacing, phi }
 }
 
 class Builder {
   data = []
   indices = []
+  reflected = []
+  emitters = []
+  vents = []
   lamps = []
   quad(a, b, c, d, mat, tint, w = 1, h = 1, u = 0, v = 0) {
     const off = this.data.length / 10
+    if (mat >= 10) {
+      if (this.fine) mounting(this.fine, a, b, c, this.phase, adTints[mat - 10])
+      this.emitters.push({
+        point: new T.Vector3((a[0] + c[0]) * 0.5, (a[1] + c[1]) * 0.5, (a[2] + c[2]) * 0.5),
+        tint: adTints[mat - 10],
+        radius: Math.abs(c[1] - a[1]) * 0.66 + 5,
+      })
+    }
     this.data.push(
       ...a,
       u,
@@ -64,6 +98,16 @@ class Builder {
       this.phase,
     )
     this.indices.push(off, off + 1, off + 2, off + 2, off + 3, off)
+    // Keep major silhouettes, illuminated signage and lanes in the capture.
+    // The proxy shares the interleaved city vertices and only changes indices.
+    if (
+      mat >= 8 ||
+      mat === 6 ||
+      (mat === 5 && w * h > 6) ||
+      (mat < 5 && w * h > 125) ||
+      (mat === 7 && Math.abs(c[0] - a[0]) + Math.abs(c[2] - a[2]) > 16)
+    )
+      this.reflected.push(off, off + 1, off + 2, off + 2, off + 3, off)
   }
   light(x, y, z, diameter, c, blink = false) {
     this.lamps.push([new T.Vector3(x, y, z), diameter, c, blink, this.phase])
@@ -226,6 +270,7 @@ function tower(g, r, ctx, col, side, s, i) {
         g.light(a, roof + hh + 1, b, 8, colors.gold)
       }
     }
+  if (col === 0 && g.fine) fittings(g.fine, g.phase, x, z, side, radius, depth, corners, h, roof, accent)
   if (shape < 0.91) {
     const inner = x - side * radius
     const span = h * (0.3 + r() * 0.61)
@@ -250,6 +295,9 @@ function tower(g, r, ctx, col, side, s, i) {
       }
     }
     if (h > 72) {
+      const booth = Math.round((s - 109) / 640)
+      const behindSignal =
+        col === 0 && side === (booth % 2 ? -1 : 1) && Math.abs(s - 109 - booth * 640) < 114
       const adWidth = Math.min(36, (radius - corners - 2.5) * 1.99)
       const banner = r()
       const adY = Math.min(h - 8, road.height(s) + r() * 74 - 18)
@@ -259,28 +307,30 @@ function tower(g, r, ctx, col, side, s, i) {
         const height = adWidth * 0.32
         const brand = col === 0 && (i + side) % 11 === 0
         const id = brand ? Math.floor(r() * 2) : 2 + Math.floor(r() * 6)
-        g.quad(
-          [x - adWidth / 2, adY - height, inset],
-          [x + adWidth / 2, adY - height, inset],
-          [x + adWidth / 2, adY, inset],
-          [x - adWidth / 2, adY, inset],
-          surface.advert + id,
-          gray,
-        )
+        if (!behindSignal)
+          g.quad(
+            [x - adWidth / 2, adY - height, inset],
+            [x + adWidth / 2, adY - height, inset],
+            [x + adWidth / 2, adY, inset],
+            [x - adWidth / 2, adY, inset],
+            surface.advert + id,
+            gray,
+          )
       }
       if (col < 2 && r() < 0.67) {
         const size = Math.max(9, Math.min(31, (depth - corners) * 1.28))
         const x1 = inner - side * 2.2
         const mid = Math.min(h - size - 6, road.height(s) + r() * 105 - 50)
         const id = (Math.floor(r() * 3) * 2 + i + side + col + 2401) % 8
-        g.quad(
-          [x1, mid - size, z - (side * size) / 2],
-          [x1, mid - size, z + (side * size) / 2],
-          [x1, mid + size, z + (side * size) / 2],
-          [x1, mid + size, z - (side * size) / 2],
-          surface.poster + id,
-          gray,
-        )
+        if (!behindSignal)
+          g.quad(
+            [x1, mid - size, z - (side * size) / 2],
+            [x1, mid - size, z + (side * size) / 2],
+            [x1, mid + size, z + (side * size) / 2],
+            [x1, mid + size, z - (side * size) / 2],
+            surface.poster + id,
+            gray,
+          )
       }
     }
   }
@@ -378,6 +428,7 @@ function expressway(g, r, ctx, start) {
 
 export function block(index, ctx) {
   const g = new Builder()
+  g.fine = new Builder()
   const start = index * length
   const rand = random((index + 200) * 37519 + ctx.seed)
   for (let row = 0; row < 4; row++) {
@@ -389,6 +440,25 @@ export function block(index, ctx) {
   }
   expressway(g, rand, ctx, start)
   landmarks(g, ctx, index, start)
+  const signal = signalTower(g, ctx, index, start)
+  if (signal)
+    g.emitters.push({
+      point: new T.Vector3(signal.x, signal.y + signal.size * 0.65, signal.z),
+      tint: signal.tint,
+      radius: 36,
+    })
   const mesh = g.build(ctx.material)
-  return { mesh, lamps: g.lamps }
+  const details = g.fine.build(ctx.material)
+  mesh.add(details)
+  let proxy
+  if (ctx.capture) {
+    const low = new T.BufferGeometry()
+    for (const [name, attr] of Object.entries(mesh.geometry.attributes)) low.setAttribute(name, attr)
+    low.setIndex(g.reflected)
+    low.boundingSphere = mesh.geometry.boundingSphere
+    proxy = new T.Mesh(low, ctx.capture)
+    proxy.layers.set(1)
+    mesh.add(proxy)
+  }
+  return { mesh, proxy, details, vents: g.fine.vents, lamps: g.lamps, signal, emitters: g.emitters }
 }

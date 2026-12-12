@@ -3,7 +3,7 @@ import * as T from 'three'
 export const districts = [
   { id: 'neon', name: 'Neon Heights', focus: 1264, rain: 0.42, color: '#6edbff' },
   { id: 'bay', name: 'Echo Harbor', focus: 1225, rain: 0, color: '#76e4ff' },
-  { id: 'shrine', name: 'Sky Shrine', focus: 559, rain: 0.22, color: '#ff70b3' },
+  { id: 'shrine', name: 'Sky Shrine', focus: 777, rain: 0.22, color: '#ff70b3' },
   { id: 'spire', name: 'Solstice', focus: 974, rain: 0, color: '#ffb57d' },
 ]
 export const modes = ['local', 'night', 'storm', 'dusk']
@@ -21,6 +21,7 @@ export function random(seed) {
 }
 export function dispose(scene) {
   scene.traverse((obj) => {
+    if (obj.isInstancedMesh) obj.dispose()
     obj.geometry?.dispose()
     obj.material?.dispose()
   })
@@ -89,9 +90,9 @@ export class Lights extends T.Points {
         void main(){
           vec2 uv=gl_PointCoord*2.-1.;
           float r=length(uv);
-          float core=2.*exp(-r*r*180.);
-          float halo=.44*pow(max(0.,1.-r),3.)+.24*exp(-abs(uv.y)*40.-abs(uv.x)*4.);
-          gl_FragColor=vec4((core+halo)*vTint,1.);
+          float core=12.*exp(-r*r*180.);
+          float halo=.18*pow(max(0.,1.-r),3.)+.14*exp(-abs(uv.y)*40.-abs(uv.x)*4.);
+          gl_FragColor=vec4((core+halo)*vTint*vTint,1.);
         }`,
       }),
     )
@@ -153,7 +154,7 @@ export class Rain extends T.LineSegments {
         }`,
         fragmentShader: `
         varying float light;
-        void main(){gl_FragColor=vec4(vec3(.64,.8,1.)*light,1.);}
+        void main(){gl_FragColor=vec4(vec3(.16,.27,.39)*light,1.);}
       `,
       }),
     )
