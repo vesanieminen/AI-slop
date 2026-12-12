@@ -19,13 +19,22 @@ export function random(seed) {
     return ((x ^ (x >>> 14)) >>> 0) / 4294967296
   }
 }
-export function dispose(scene) {
+export function dispose(scene, preserveScene = false) {
   scene.traverse((obj) => {
     if (obj.isInstancedMesh) obj.dispose()
     obj.geometry?.dispose()
     obj.material?.dispose()
   })
-  scene.clear()
+  if (!preserveScene) scene.clear()
+  else {
+    // Drop old texture listeners as well. Cached source images stay in
+    // memory and Three uploads them again on first use after restoration.
+    for (const task of textures.values())
+      task.then(
+        (t) => t.dispose(),
+        () => {},
+      )
+  }
 }
 
 const textures = new Map()

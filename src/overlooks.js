@@ -636,9 +636,10 @@ export async function overview(index) {
   }
   return {
     render,
-    dispose: () => {
+    dispose({ preserveScene = false } = {}) {
       post.dispose()
-      dispose(scene)
+      if (preserveScene) atlas?.dispose()
+      dispose(scene, preserveScene)
     },
   }
 }

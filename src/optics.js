@@ -428,6 +428,8 @@ export function cinematic(isFlight = false) {
     render,
     dispose() {
       free()
+      signature = undefined
+      previousEye = undefined
       quad.geometry.dispose()
       effects.forEach((m) => m.dispose())
     },

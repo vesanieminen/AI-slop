@@ -139,5 +139,6 @@ export class GroundMirror {
   }
   dispose() {
     this.target?.dispose()
+    this.target = null
   }
 }

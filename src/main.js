@@ -530,9 +530,12 @@ if (fallback) {
   renderer = new WebGLRenderer({ canvas: gpuCanvas, context: gl })
 }
 view.prepend(renderer.domElement)
+// Release GPU handles while they still belong to the lost context. Keep
+// the CPU geometry, route clock and camera so the next draw can resume.
+renderer.domElement.addEventListener('webglcontextlost', () => scene?.dispose({ preserveScene: true }))
 renderer.domElement.addEventListener('webglcontextrestored', () => {
-  scene?.invalidate?.()
-  render(performance.now())
+  last = performance.now()
+  render(last)
 })
 window.addEventListener('resize', () => render(performance.now()))
 travel(id, !fallback && params.has('seed'), seed, true)

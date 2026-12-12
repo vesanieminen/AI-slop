@@ -224,6 +224,40 @@ try {
     quality: 90,
   })
   assert.ok(center.length > 2200)
+  // Simulate a GPU reset while paused. Restoration must work even when
+  // reduced motion means there may be no subsequent animation frame.
+  const reset = await shared.locator('#view canvas').evaluate(async (canvas) => {
+    const ext = canvas.getContext('webgl2').getExtension('WEBGL_lose_context')
+    if (!ext) return false
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('WebGL context did not recover')), 30000)
+      canvas.addEventListener('webglcontextlost', () => setTimeout(() => ext.restoreContext(), 300), {
+        once: true,
+      })
+      canvas.addEventListener(
+        'webglcontextrestored',
+        () => {
+          clearTimeout(timer)
+          requestAnimationFrame(() => resolve(true))
+        },
+        { once: true },
+      )
+      ext.loseContext()
+    })
+  })
+  if (reset) {
+    await checkWebGL(shared)
+    assert.equal(await shared.getAttribute('#pause', 'aria-label'), 'Resume flight')
+    const recovered = await shared.screenshot({
+      clip: { x: 82, y: 60, width: 280, height: 175 },
+      type: 'jpeg',
+      quality: 90,
+    })
+    assert.ok(recovered.length > 2200)
+    await shared.keyboard.press('Escape')
+    await scene(shared, 'bay')
+    await checkWebGL(shared)
+  }
   await shared.close()
 
   const fallback = await browser.newPage({ viewport: { width: 320, height: 600 } })

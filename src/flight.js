@@ -320,11 +320,7 @@ export async function flight(district, seed) {
   }
   return {
     render,
-    invalidate: () => {
-      sun.release()
-      probe.dispose()
-    },
-    dispose: () => {
+    dispose({ preserveScene = false } = {}) {
       sun.dispose()
       material.dispose()
       economy.dispose()
@@ -333,8 +329,9 @@ export async function flight(district, seed) {
       reflection.dispose()
       uniforms.wave.value.dispose()
       post.dispose()
-      dispose(scene)
-      blocks.clear()
+      if (preserveScene) banners.dispose()
+      dispose(scene, preserveScene)
+      if (!preserveScene) blocks.clear()
     },
   }
 }
