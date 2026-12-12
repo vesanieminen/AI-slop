@@ -1,9 +1,10 @@
 import * as T from 'three'
-import { clamp, random, colors, Lights, Rain, dispose, texture } from './world.js'
+import { clamp, mix, random, colors, Lights, Rain, dispose, texture } from './world.js'
 import { makeSigns } from './signage.js'
 import { flyer, engineLights } from './traffic.js'
 import { avenue, block, length } from './blocks.js'
 import { cityMaterial, skyMesh, postProcessing } from './lighting.js'
+import { nextGate } from './landmarks.js'
 
 function convoy(scene, road, lights, seed, district) {
   const rand = random(seed)
@@ -50,7 +51,18 @@ function convoy(scene, road, lights, seed, district) {
       if (!ship.visible) continue
       const s = distance + d
       const x = road.x(s) + v.x
-      const y = road.y(s) + v.y + Math.sin(t * 0.57 + i) * 5
+      let y = road.y(s) + v.y + Math.sin(t * 0.57 + i) * 5
+      // Fliers in the upper lanes steer through the air corridor at each gate.
+      if (district !== 1) {
+        const gate = nextGate(s - 480)
+        const strength = 1 - T.MathUtils.smoothstep(Math.abs(s - gate), 20, 230)
+        const height = road.height(gate)
+        if (district === 3 && Math.abs(road.y(gate) + v.y - height) < 70) {
+          y = mix(y, road.height(s) + ((i % 3) - 1) * 9, strength)
+        } else if (district !== 3 && Math.abs(road.y(gate) + v.y - height - 46) < 34) {
+          y = mix(y, road.height(s) + ((i % 3) - 1) * 9, strength)
+        }
+      }
       const yaw = Math.atan((road.x(s - 2) - road.x(s + 2)) * 0.25)
       ship.position.set(x, y, -s)
       ship.rotation.set(0, yaw + (v.lane > 0 ? Math.PI : 0), Math.sin(t * 0.57 + i) * 0.13)
@@ -120,8 +132,10 @@ export async function flight(district, seed) {
   let elapsed = 0
   function render(renderer, state) {
     const { w, h, t, dt, look, passBy, mode, rainfall, reduced } = state
+    const previousPosition = elapsed * 32
     elapsed += dt
     const s = elapsed * 32
+    if (district !== 1 && nextGate(previousPosition + 8) !== nextGate(s + 8)) state.crossing()
     updateBlocks(s)
     const x = road.x(s),
       y = road.height(s)
@@ -144,7 +158,16 @@ export async function flight(district, seed) {
     camera.zoom = look.zoom
     camera.updateProjectionMatrix()
     const yaw = Math.atan((road.x(s) - road.x(s + 165)) / 165)
-    const pitch = Math.atan((road.height(s + 130) - y) / 380) - 0.145
+    let pitch = Math.atan((road.height(s + 130) - y) / 380) - 0.145
+    if (district !== 1) {
+      // Ease the camera toward the next landmark before passing underneath.
+      const gate = nextGate(s)
+      const distance = gate - s
+      const aim = road.height(gate) + (district === 3 ? 0 : 14)
+      const weight =
+        T.MathUtils.smoothstep(distance, 0, 136) * (1 - T.MathUtils.smoothstep(distance, 250, 500))
+      pitch = mix(pitch, Math.atan2(aim - y, distance), weight * (district === 0 ? 0.37 : 0.85))
+    }
     const bank = reduced ? 0 : clamp((road.x(s + 105) + road.x(s - 105) - 2 * x) * 0.004, -0.067, 0.067)
     camera.rotation.set(
       pitch - look.y * 0.54 - look.hoverY * 0.04,

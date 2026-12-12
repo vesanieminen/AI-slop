@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { random, colors } from './world.js'
+import { landmarks } from './landmarks.js'
 
 // All static structures in a block are packed into a single geometry. UVs are
 // in world metres except for signs. Material numbers select a shader surface.
@@ -81,6 +82,7 @@ class Builder {
     }
     for (let i = 1; i < len - 1; i += 2) {
       this.quad(top[0], top[i], top[i + 1], top[i + 2], cap, cap === surface.roof ? gray : color)
+      if (base > 12) this.quad(bottom[0], bottom[i + 2], bottom[i + 1], bottom[i], surface.trim, gray)
     }
   }
   box(x, base, z, w, h, d, m = surface.trim, c = gray, topScale = 1) {
@@ -386,6 +388,7 @@ export function block(index, ctx) {
       }
   }
   expressway(g, rand, ctx, start)
+  landmarks(g, ctx, index, start)
   const mesh = g.build(ctx.material)
   return { mesh, lamps: g.lamps }
 }

@@ -110,7 +110,9 @@ export function hologram(atlas, index, power = 1) {
         st.x+=glitch*.009;
         vec2 tile=vec2(mod(id,2.),3.-floor(id*.5));
         vec3 col=texture2D(sheet,(tile+clamp(st,.007,.993))*vec2(.5,.25)).rgb;
-        float gain=.96+.04*sin(time*21.)+.28*beam;
+        float cycle=mod(time,10.);
+        float fade=time<.22?1.:smoothstep(0.,.21,min(cycle,10.-cycle));
+        float gain=(.96+.04*sin(time*21.)+.28*beam)*(.26+.74*fade);
         col*=gain*(.9+.1*sin(gl_FragCoord.y*3.14));
         gl_FragColor=vec4((col+vec3(.02,.07,.08)*beam)*power,.88);
       }`,

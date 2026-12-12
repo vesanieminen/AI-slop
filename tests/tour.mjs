@@ -13,6 +13,22 @@ assert.deepEqual(first, generate())
 assert.ok(first.every(Number.isFinite))
 for (let s = 0; s < 100000; s += 5) assert.ok(road.height(s) > road.y(s) + 22)
 
+// Sample 12.8 km. Vaadin's two atlas entries should remain a rare find.
+let ads = 0,
+  vaadin = 0
+for (let index = 0; index < 40; index++) {
+  const { mesh } = block(index, ctx)
+  const surface = mesh.geometry.attributes.kind
+  for (let i = 0; i < surface.count; i += 4) {
+    const type = surface.getX(i)
+    if (type >= 10) ads++
+    if (type === 10 || type === 11) vaadin++
+  }
+  mesh.geometry.dispose()
+}
+assert.ok(vaadin > 0 && vaadin < ads * 0.04)
+console.log('Sample route:', vaadin, 'Vaadin panels out of', ads, 'billboards.')
+
 const live = process.env.TOUR_URL
 const server = live ? null : await preview({ base: '/AI-slop/', preview: { host: '127.0.0.1', port: 0 } })
 const url = live || 'http://127.0.0.1:' + server.httpServer.address().port + '/AI-slop/'
@@ -73,6 +89,10 @@ try {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.click('#fly')
   await scene(page, 'flight')
+  // Avoid false positives from an intact interface over a blank WebGL buffer.
+  const crop = { x: 65, y: 210, width: 260, height: 310 }
+  const image = await page.screenshot({ clip: crop, type: 'jpeg', quality: 90 })
+  assert.ok(image.length > 3000, 'Expected city details in the center of the flight view')
   await page.click('#pause')
   await page.click('#speed')
   assert.match(await page.textContent('#speed'), /1.5/)

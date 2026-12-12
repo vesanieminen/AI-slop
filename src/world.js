@@ -1,10 +1,10 @@
 import * as T from 'three'
 
 export const districts = [
-  { id: 'neon', name: 'Neon Heights', focus: 1264, rain: 0.42, color: '#6edbff', alt: 390 },
-  { id: 'bay', name: 'Echo Harbor', focus: 1225, rain: 0, color: '#76e4ff', alt: 115 },
-  { id: 'shrine', name: 'Sky Shrine', focus: 559, rain: 0.22, color: '#ff70b3', alt: 248 },
-  { id: 'spire', name: 'Solstice', focus: 974, rain: 0, color: '#ffb57d', alt: 562 },
+  { id: 'neon', name: 'Neon Heights', focus: 1264, rain: 0.42, color: '#6edbff' },
+  { id: 'bay', name: 'Echo Harbor', focus: 1225, rain: 0, color: '#76e4ff' },
+  { id: 'shrine', name: 'Sky Shrine', focus: 559, rain: 0.22, color: '#ff70b3' },
+  { id: 'spire', name: 'Solstice', focus: 974, rain: 0, color: '#ffb57d' },
 ]
 export const modes = ['local', 'night', 'storm', 'dusk']
 export const clamp = T.MathUtils.clamp

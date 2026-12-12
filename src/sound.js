@@ -115,7 +115,7 @@ export class Soundtrack {
   gain(dest, value = 1) {
     const node = this.ctx.createGain()
     node.gain.value = value
-    node.connect(dest)
+    if (dest) node.connect(dest)
     return node
   }
   pan(dest, x) {
@@ -124,10 +124,10 @@ export class Soundtrack {
     node.connect(dest)
     return node
   }
-  filter(dest, type, hz, q = 0.55) {
+  filter(dest, type, hz, q = 0.55, start = this.ctx.currentTime) {
     const f = this.ctx.createBiquadFilter()
     f.type = type
-    f.frequency.value = hz
+    f.frequency.setValueAtTime(hz, start)
     f.Q.value = q
     f.connect(dest)
     return f
@@ -144,8 +144,8 @@ export class Soundtrack {
   osc(dest, type, f, t, duration, detune = 0) {
     const o = this.ctx.createOscillator()
     o.type = type
-    o.frequency.value = f
-    o.detune.value = detune
+    o.frequency.setValueAtTime(f, t)
+    o.detune.setValueAtTime(detune, t)
     o.connect(dest)
     o.start(t)
     o.stop(t + duration + 0.08)
@@ -171,19 +171,33 @@ export class Soundtrack {
     this.master = this.gain(limiter, 0)
     this.music = this.gain(this.master, this.values.music)
     this.ambient = this.gain(this.master, this.values.ambient)
+    // A parallel soft-clipped bus brings out the sequencer harmonics in flight.
+    const drive = ctx.createWaveShaper()
+    drive.curve = Float32Array.from({ length: 2049 }, (_, i) => Math.tanh((i / 1024 - 1) * 7.5))
+    drive.oversample = '2x'
+    drive.connect(this.filter(this.gain(this.music, 0.028), 'lowpass', 1540))
+    this.drive = this.gain(drive, 2.1)
     const sr = ctx.sampleRate
     this.white = ctx.createBuffer(1, sr * 6, sr)
     this.rainNoise = ctx.createBuffer(2, sr * 9, sr)
     const samples = this.white.getChannelData(0)
     for (let i = 0; i < samples.length; i++) samples[i] = this.rand() * 2 - 1
+    // Reuse a bank of short resonant impulses instead of calculating millions
+    // of trigonometric functions on the first interaction.
+    const ping = Array.from({ length: 48 }, (_, i) => {
+      const f = (hz(76 + i * 0.8) * Math.PI * 2) / sr
+      return Float32Array.from(
+        { length: 1100 },
+        (_, j) => Math.sin(f * j * (1 + j * 0.00034)) * Math.exp(-j * 0.0065),
+      )
+    })
     for (let ch = 0; ch < 2; ch++) {
       const drops = this.rainNoise.getChannelData(ch)
       for (let i = 0; i < 16000; i++) {
         const offset = Math.floor(this.rand() * (drops.length - 1200))
-        const f = (hz(76 + this.rand() * 38) * Math.PI * 2) / sr
+        const impulse = ping[Math.floor(this.rand() * ping.length)]
         const power = 0.008 + this.rand() ** 5 * 0.16
-        for (let j = 0; j < 1100; j++)
-          drops[offset + j] += power * Math.sin(f * j * (1 + j * 0.00034)) * Math.exp(-j * 0.0065)
+        for (let j = 0; j < 1100; j++) drops[offset + j] += power * impulse[j]
       }
     }
     const ir = ctx.createBuffer(2, Math.floor(sr * 4.6), sr)
@@ -204,7 +218,7 @@ export class Soundtrack {
     const echo = this.filter(this.pan(this.wet, 0.53), 'lowpass', 2600)
     delay.connect(echo)
     echo.connect(this.gain(delay, 0.38))
-    this.echo = this.gain(delay, 0.39)
+    this.echo = this.gain(delay, 0.62)
     this.echo.connect(this.wet)
     const distant = ctx.createConvolver()
     distant.buffer = ir
@@ -293,7 +307,8 @@ export class Soundtrack {
         0.025,
         0.5,
       )
-      const f = this.filter(bass, 'lowpass', 175 + intensity * (bar === 0 ? 810 : 510), 1.6)
+      if (cruise || part === 10) bass.connect(this.drive)
+      const f = this.filter(bass, 'lowpass', 175 + intensity * (bar === 0 ? 810 : 510), 1.6, t)
       f.frequency.exponentialRampToValueAtTime(67, t + 0.28)
       this.osc(f, 'sawtooth', hz(pitch), t, 0.57)
       this.osc(this.gain(f, 0.59), 'square', hz(pitch), t, 0.57, 6)
@@ -331,7 +346,7 @@ export class Soundtrack {
         2.48,
         5.6,
       )
-      const f = this.filter(gain, 'lowpass', 320, 0.9)
+      const f = this.filter(gain, 'lowpass', 320, 0.9, onset)
       f.frequency.exponentialRampToValueAtTime(1550 + this.rand() * 830, onset + 3.1)
       f.frequency.exponentialRampToValueAtTime(363, onset + 8.9)
       for (const detune of [-7, 6]) {
@@ -343,10 +358,10 @@ export class Soundtrack {
   }
   lead(t, n, d, vel, from = n - 0.4) {
     const env = this.envelope(this.pan(this.echo, -0.16), t, vel * 0.043, 0.32, d * 0.51, 2.2)
-    const f = this.filter(env, 'lowpass', 490, 1.1)
+    const f = this.filter(env, 'lowpass', 490, 1.1, t)
     f.frequency.exponentialRampToValueAtTime(1270 + vel * 960, t + 0.62)
     f.frequency.exponentialRampToValueAtTime(522, t + 0.8 + d * 0.65)
-    const vibrato = this.envelope(this.ctx.createGain(), t, 10, 0.88, d * 0.48, 1.4)
+    const vibrato = this.envelope(null, t, 10, 0.88, d * 0.48, 1.4)
     this.osc(vibrato, 'sine', 4.6, t, d + 2.8)
     for (const drift of [-8, 5]) {
       const voice = this.osc(f, 'sawtooth', hz(from), t, d + 2.8, drift)
@@ -383,9 +398,27 @@ export class Soundtrack {
   impact(t, k) {
     const hit = this.envelope(this.wet, t, k, 0.016, 0, 3.2)
     this.noise(this.filter(hit, 'lowpass', 178), t, 3.3)
-    const sweep = this.filter(this.gain(hit, 0.24), 'bandpass', 1800, 2.5)
+    const sweep = this.filter(this.gain(hit, 0.24), 'bandpass', 1800, 2.5, t)
     sweep.frequency.exponentialRampToValueAtTime(160, t + 1.6)
     this.noise(sweep, t, 3.3)
+  }
+  crossing() {
+    if (!this.enabled) return
+    const t = this.ctx.currentTime + 0.02
+    // Broad pressure wave under the transit deck, tuned chimes in the high districts.
+    const rush = this.envelope(this.space, t, 0.25, 0.25, 0, 1.8)
+    const air = this.filter(rush, 'lowpass', 220, 1.2, t)
+    air.frequency.exponentialRampToValueAtTime(1410, t + 0.21)
+    air.frequency.exponentialRampToValueAtTime(80, t + 0.71)
+    this.noise(air, t, 2.1)
+    if (this.index < 2) return
+    const pitch = this.index === 2 ? 74 : 69
+    for (const dir of [-1, 1]) {
+      const start = t + 0.24 + dir * 0.089
+      const ring = this.envelope(this.pan(this.space, 0.78 * dir), start, 0.026, 0.008, 0, 4)
+      this.osc(ring, 'sine', hz(pitch), start, 4.1, dir * 5)
+      this.osc(this.gain(ring, 0.3), 'sine', hz(pitch) * 2.012, start, 4.1)
+    }
   }
   environment(t) {
     if (this.index === 1) {

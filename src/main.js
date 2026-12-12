@@ -61,6 +61,7 @@ const state = {
   reduced,
   look: resetPose(),
   passBy: (x, range) => sound.passBy(x, range),
+  crossing: () => sound.crossing(),
 }
 
 let toastTimer
@@ -105,15 +106,17 @@ function updateLabels() {
   $('#pause').title = paused ? 'Resume flight (Space)' : 'Pause flight (Space)'
   $('#pause').setAttribute('aria-label', paused ? 'Resume flight' : 'Pause flight')
   $('#weather').value = modes[atmosphere]
-  address()
+  if (scene) address()
 }
 let last = 0,
   frames = 0,
   elapsed = 0,
   thunder = 0,
   nextThunder = 6
+let queuedTravel
 function render(now) {
-  const dt = Math.max(0, Math.min((now - last) * 0.001, 0.12))
+  const interval = Math.max(0, (now - last) * 0.001)
+  const dt = Math.min(interval, 0.12)
   last = now
   if (!scene || document.hidden) return
   const look = state.look
@@ -133,20 +136,21 @@ function render(now) {
   } else thunder = 0
   thunder = Math.max(0, thunder - dt)
   state.flash = thunder * 0.56 * (0.5 + 0.5 * Math.sin(thunder * 28))
-  scene.render(renderer, state)
   if (!working && quality === 'auto' && dt > 0 && (!reduced || flying)) {
-    elapsed += dt
+    elapsed += interval
     frames++
-    if (elapsed > 2.8) {
+    if (elapsed > 2.8 || (frames >= 4 && frames / elapsed < 13)) {
       const rate = frames / elapsed
       const old = resolution
-      const min = flying ? 0.57 : 0.83
-      if (rate < 25) resolution = Math.max(min, resolution * 0.8)
+      const min = flying ? Math.min(0.81, 740 / Math.max(innerWidth, innerHeight)) : 0.87
+      if (rate < 25) resolution = Math.max(min, resolution * (rate < 13 ? 0.61 : 0.8))
       if (rate > 52) resolution = Math.min(Math.max(1, devicePixelRatio), resolution + 0.12)
       if (old !== resolution) resize()
       elapsed = frames = 0
     }
   }
+  // Changing a canvas's size clears its pixels. Always draw after adapting.
+  scene.render(renderer, state)
 }
 function tick(now) {
   if (
@@ -157,10 +161,17 @@ function tick(now) {
   requestAnimationFrame(tick)
 }
 async function travel(index, flight = false, route = seed, first = false) {
-  if (working) return
+  if (working) {
+    queuedTravel = [index, flight, route]
+    return
+  }
   working = true
   const duration = first || reduced ? 0 : 340
   const veil = $('#transition')
+  const waiting = setTimeout(() => {
+    $('#fly').setAttribute('aria-busy', 'true')
+    $('#fly span').textContent = flight ? 'Preparing flight…' : 'Loading…'
+  }, 500)
   try {
     if (!first) sound.chime(flight ? 'flight' : 'district')
     const load = flight
@@ -168,8 +179,11 @@ async function travel(index, flight = false, route = seed, first = false) {
       : fallback
         ? paintedView(index)
         : overview(index)
-    if (duration) veil.animate([{ opacity: 0 }, { opacity: 1 }], { duration, fill: 'forwards' })
-    const [next] = await Promise.all([load, pauseFor(duration)])
+    const next = await load
+    if (duration) {
+      veil.animate([{ opacity: 0 }, { opacity: 1 }], { duration, fill: 'forwards' })
+      await pauseFor(duration)
+    }
     scene?.dispose()
     scene = next
     id = index
@@ -184,7 +198,8 @@ async function travel(index, flight = false, route = seed, first = false) {
     resolution = Math.min(devicePixelRatio, flying ? 1 : 1.55)
     frames = elapsed = 0
     resize()
-    render(performance.now())
+    last = performance.now()
+    render(last)
     $('#poster').hidden = true
     document.body.dataset.scene = flying ? 'flight' : districts[id].id
     if (!first && flying) toast('Drag to look around  ·  Double-tap to center', 3100)
@@ -192,15 +207,24 @@ async function travel(index, flight = false, route = seed, first = false) {
     console.error(e)
     toast('Could not load this view. Try again.', 4000)
     if (first && flight) {
-      working = false
-      return travel(index, false, route, true)
+      queuedTravel = [index, false, route, true]
     }
   } finally {
+    clearTimeout(waiting)
+    if ($('#fly').hasAttribute('aria-busy')) {
+      $('#fly').removeAttribute('aria-busy')
+      $('#fly span').textContent = flying ? 'End flight' : 'Start flight'
+    }
     if (duration) {
       veil.getAnimations().forEach((a) => a.cancel())
       veil.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 540 })
     }
     working = false
+    if (queuedTravel) {
+      const destination = queuedTravel
+      queuedTravel = null
+      travel(...destination)
+    }
   }
 }
 function step(n) {
@@ -428,7 +452,7 @@ if (fallback) {
 } else {
   renderer = new WebGLRenderer({ canvas: gpuCanvas, context: gl })
 }
-view.append(renderer.domElement)
+view.prepend(renderer.domElement)
 renderer.domElement.addEventListener('webglcontextrestored', () => render(performance.now()))
 window.addEventListener('resize', () => render(performance.now()))
 travel(id, !fallback && params.has('seed'), seed, true)

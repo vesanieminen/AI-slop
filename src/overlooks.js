@@ -1,17 +1,5 @@
 import * as T from 'three'
-import {
-  Lights,
-  Rain,
-  colors,
-  districts,
-  random,
-  panel,
-  texture,
-  vertex,
-  clamp,
-  mix,
-  dispose,
-} from './world.js'
+import { Lights, Rain, colors, districts, random, panel, texture, vertex, clamp, dispose } from './world.js'
 import { makeSigns, hologram } from './signage.js'
 import { makeRoutes, stream } from './traffic.js'
 
@@ -230,12 +218,6 @@ const views = [
     ],
   },
   {
-    ad: [
-      [437, 523],
-      [556, 520],
-      [556, 561],
-      [437, 562],
-    ],
     lights: [
       [522, 170],
       [734, 426],
@@ -311,12 +293,6 @@ const views = [
       [1460, 810],
       [1409, 850],
       [1403, 941],
-    ],
-    ad: [
-      [860, 535],
-      [981, 506],
-      [981, 547],
-      [860, 578],
     ],
     lights: [
       [159, 12],
@@ -400,7 +376,9 @@ const backdrop = /* glsl */ `
       // Synchronise the sweep and glow of the two landmark installations.
       if(p.x>1250.&&p.x<1485.&&p.y<607.&&p.y>95.){
         float sweep=exp(-abs(fract(t*.11)-p.y/840.)*33.);
-        col+=vec3(.11,.7,1.)*max(0.,col.b-col.r)*(.06*sin(t*2.7)+.26*sweep+.05*sin(p.y*2.+t*7.));
+        float screen=smoothstep(1250.,1280.,p.x)*(1.-smoothstep(1455.,1485.,p.x))
+          *smoothstep(95.,135.,p.y)*(1.-smoothstep(565.,607.,p.y));
+        col+=vec3(.11,.7,1.)*screen*max(0.,col.b-col.r)*(.06*sin(t*2.7)+.26*sweep+.05*sin(p.y*2.+t*7.));
       }
       if(p.x>210.&&p.x<395.&&p.y<726.&&p.y>190.){
         float blink=step(.987,sin(t*.72))*step(0.,sin(t*41.));
@@ -413,7 +391,8 @@ const backdrop = /* glsl */ `
       col+=wet*(.02+.27*lights)*ripples*col;
       if(p.y<332.&&p.x>1040.){
         float glint=sin(p.x*.025+t*2.5-p.y*.01);
-        col+=vec3(.12,.7,1.)*max(0.,col.b-col.r)*(.14*glint+.16*a*lights);
+        float whale=smoothstep(1040.,1080.,p.x)*(1.-smoothstep(284.,332.,p.y))*smoothstep(.2,.8,bright);
+        col+=vec3(.12,.7,1.)*whale*max(0.,col.b-col.r)*(.14*glint+.16*a*lights);
       }
     }
     if(district==2.){
@@ -481,10 +460,18 @@ function mistField(view, index) {
 
 function petals() {
   const rand = random(443)
-  const geo = new T.PlaneGeometry(1, 1)
+  const outline = new T.Shape()
+  outline.moveTo(-0.5, 0)
+  outline.bezierCurveTo(-0.1, 0.55, 0.49, 0.59, 0.5, 0.16)
+  outline.lineTo(0.38, 0)
+  outline.lineTo(0.5, -0.16)
+  outline.bezierCurveTo(0.49, -0.59, -0.1, -0.55, -0.5, 0)
+  const geo = new T.ShapeGeometry(outline, 6)
+  const pos = geo.attributes.position
+  for (let i = 0; i < pos.count; i++) pos.setZ(i, pos.getY(i) ** 2 * 0.7)
   const mesh = new T.InstancedMesh(
     geo,
-    new T.MeshBasicMaterial({ color: 0xff9bc3, side: T.DoubleSide }),
+    new T.MeshBasicMaterial({ color: 0xffb3d2, side: T.DoubleSide, transparent: true, opacity: 0.83 }),
     94,
   )
   mesh.frustumCulled = false
@@ -500,20 +487,23 @@ function petals() {
       const h = (y + t * (35 + s * 70)) % 1170
       obj.position.copy(project(((x + t * 17 + Math.sin(d + t) * 37 + 0.3 * h) % 2200) - 270, h - 116, d))
       obj.rotation.set(t * 1.6 + s * 13, d + t * 2.5, s + t)
-      obj.scale.set(0.4, 0.22, 1)
+      obj.scale.setScalar(0.125 + 0.175 * s)
+      mesh.setColorAt(i, shade.setScalar(0.58 + 0.42 * Math.abs(Math.sin(t * 1.6 + s * 13))))
       obj.updateMatrix()
       mesh.setMatrixAt(i, obj.matrix)
     })
     mesh.instanceMatrix.needsUpdate = true
+    mesh.instanceColor.needsUpdate = true
   }
+  const shade = new T.Color()
   return mesh
 }
 
 export async function overview(index) {
-  const [city, atlas] = await Promise.all([texture(districts[index].id), makeSigns()])
+  const view = views[index]
+  const [city, atlas] = await Promise.all([texture(districts[index].id), view.ad ? makeSigns() : null])
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera((2 * Math.atan(H / 2000) * 180) / Math.PI, W / H, 0.1, 1500)
-  const view = views[index]
   const uniforms = {
     city: { value: city },
     t: { value: 0 },
@@ -530,27 +520,30 @@ export async function overview(index) {
   const base = new T.Mesh(new T.PlaneGeometry(W, H), mat)
   base.position.z = -1000
   scene.add(base)
-  const sides = []
+  const hasWalls = !!view.left
   for (const [edge, side] of [
     [view.left, -1],
     [view.right, 1],
   ]) {
     if (!edge) continue
     const wall = facade(edge, side, mat)
-    wall.position.x = -side * near * 0.024
-    sides.push(wall)
+    wall.scale.x = 1.09
+    wall.position.x = -side * near * 0.063
     scene.add(wall)
   }
-  const sign = hologram(atlas, index === 0 ? 5 : 3, 0.9)
-  const ad = panel(
-    view.ad.map(([x, y]) => project(x, y, view.side ? near - 0.05 : 780)),
-    sign,
-  )
-  if (view.side) ad.position.x = -near * 0.024
-  if (index < 2) scene.add(ad)
-  else {
-    sign.dispose()
-    ad.geometry.dispose()
+  const rotation = index === 1 ? [3, 2, 7, 0, 4, 6, 2, 5, 3, 7, 4, 2] : [5, 4, 2, 7, 6, 3]
+  let sign
+  if (view.ad) {
+    sign = hologram(atlas, rotation[0], 0.9)
+    const ad = panel(
+      view.ad.map(([x, y]) => project(x, y, view.side ? near - 0.05 : 780)),
+      sign,
+    )
+    if (view.side) {
+      ad.scale.x = 1.09
+      ad.position.x = -near * 0.063
+    }
+    scene.add(ad)
   }
   const rain = new Rain(),
     lights = new Lights(1024)
@@ -564,7 +557,7 @@ export async function overview(index) {
       stream(path, index === 0 ? 95 : 15, index === 0 ? 11 : 6, lights, project, !!i),
     ) || []
   const beacons = view.lights.map(([x, y]) => {
-    const side = sides.length
+    const side = hasWalls
       ? x <= (index === 0 ? 402 : 198)
         ? -1
         : x >= (index === 0 ? 1259 : 1584)
@@ -572,7 +565,7 @@ export async function overview(index) {
           : 0
       : 0
     const p = project(x, y, side ? near - 0.2 : 998)
-    if (side) p.x -= side * near * 0.024
+    if (side) p.x = p.x * 1.09 - side * near * 0.063
     return p
   })
 
@@ -598,19 +591,11 @@ export async function overview(index) {
     const cx = clamp(panX + 8 * wander + 9 * look.hoverX, -rangeX + 3, rangeX - 3)
     const cy = clamp(panY + 6 * drift + 6 * look.hoverY, -rangeY + 2, rangeY - 2)
     camera.setViewOffset(W, H, rangeX + cx, rangeY + cy, width, height)
-    // Keep the near facades within the lens even while looking to the edges.
-    for (const wall of sides) {
-      const side = Math.sign(wall.position.x)
-      wall.scale.x = 1.09
-      wall.position.x = side * near * 0.063
+    if (sign) {
+      sign.uniforms.time.value = t
+      sign.uniforms.id.value = rotation[Math.floor(t / 10) % rotation.length]
     }
-    if (view.side) {
-      ad.scale.x = 1.09
-      ad.position.x = -near * 0.063
-    }
-    uniforms.t.value = sign.uniforms.time.value = t
-    const rotation = index === 1 ? [3, 2, 7, 0, 4, 6, 2, 5, 3, 7, 4, 2] : [5, 4, 2, 7, 6, 3]
-    sign.uniforms.id.value = rotation[Math.floor(t / 10) % rotation.length]
+    uniforms.t.value = t
     uniforms.mode.value = mode
     uniforms.flash.value = flash
     rain.update(t, rainfall)
@@ -621,10 +606,7 @@ export async function overview(index) {
     beacons.forEach((v, i) => {
       const pulse = Math.pow(Math.max(0, Math.sin(t * 3 + i * 1.7)), 6)
       const d = -v.z
-      const x = v.x
-      if (d < 100) v.x = x * 1.09 - Math.sign(x) * near * 0.037
       lights.addLight(v, d * (i % 4 ? 0.028 : 0.049), colors.red, 0.12 + 0.95 * pulse)
-      v.x = x
     })
     lights.flush(h)
     renderer.render(scene, camera)
