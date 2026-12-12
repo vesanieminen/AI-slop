@@ -1,7 +1,7 @@
 import * as T from 'three'
 
 export const districts = [
-  { id: 'neon', name: 'Neon Heights', focus: 1264, rain: 0.42, color: '#6edbff' },
+  { id: 'neon', name: 'Neon Heights', focus: 1264, rain: 0.42, color: '#6edbff', defaultSky: 'storm' },
   { id: 'bay', name: 'Echo Harbor', focus: 1225, rain: 0, color: '#76e4ff' },
   { id: 'shrine', name: 'Sky Shrine', focus: 777, rain: 0.22, color: '#ff70b3' },
   { id: 'spire', name: 'Solstice', focus: 974, rain: 0, color: '#ffb57d' },
@@ -12,6 +12,9 @@ export const nearPlane = 2.5
 // Radius of the streamed city in metres for each adaptive GPU tier.
 export const ranges = [1350, 2250, 3560, 5400]
 export const modes = ['local', 'night', 'storm', 'dusk']
+export function rainfall(index, mode) {
+  return [districts[index].rain, 0.025, 1, 0][mode]
+}
 export const clamp = T.MathUtils.clamp
 export const mix = T.MathUtils.lerp
 export const smooth = T.MathUtils.damp

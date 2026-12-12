@@ -21,7 +21,7 @@ Each link starts a flight on route 124828. The first stretch follows the skyline
 - Use the arrows to visit Neon Heights, Echo Harbor, Sky Shrine and Solstice. Drag to look, scroll or pinch to zoom, and double-tap to reset the camera.
 - Choose **Start flight** to follow the district's skyway. Drag to orbit the Kestrel. Press **C** or use the camera button to switch between the chase and forward views.
 - Pause the flight to inspect the vehicle from any angle. The bottom controls also let you change speed and roll a new route. **Share** copies a link to the beginning of the same route with the selected district, atmosphere and camera mode.
-- Press **S** for settings. Adjust the music and city sounds, try a thunderstorm, tune lens bloom, reduce motion or save a clean image.
+- Press **S** for settings. Adjust the music and city sounds, change the weather, tune lens bloom, reduce motion or save a clean image. Neon Heights opens in a thunderstorm. Choose **District default** to return to each district’s own weather after a manual change.
 - Use the eye button in the top right or press **H** to hide and show controls. You can also tap the scene to bring them back. **M** toggles audio, **F** toggles fullscreen on supported devices, **R** changes the route and **Esc** returns from flight.
 - WebGL 2 enables 3D flight. A Canvas 2D fallback keeps the four overlooks, sound, rain and zoom available without it.
 
@@ -59,7 +59,7 @@ npm run build
 npm test
 ```
 
-The tests inspect the aircraft and animated projections, check flight clearance, compare streamed and freshly generated buildings, and measure billboard frequency. A WebGL test checks animated fin highlights before bloom and verifies that the walls stay behind the windows on long flights. An offline audio test renders all four songs, checks their transitions and verifies that the direction and pitch of a passing car follow the camera and its motion. A browser tour serves the production bundle at the repository subpath and checks controls, share links, graphics recovery and compatibility mode. Set `TOUR_URL` to an existing deployment URL with a trailing slash to run the browser checks against that deployment. GitHub Actions builds and tests each push to main, then publishes only `dist/` to GitHub Pages.
+The tests inspect the aircraft and animated projections, check flight clearance, compare streamed and freshly generated buildings, and measure billboard frequency. A WebGL test checks animated fin highlights before bloom and verifies that the walls stay behind the windows on long flights. Offline audio tests check the rain level and loop, render all four songs and verify their transitions. They also check that the direction and pitch of a passing car follow the camera and its motion. A browser tour serves the production bundle at the repository subpath and checks controls, share links, graphics recovery and compatibility mode. Set `TOUR_URL` to an existing deployment URL with a trailing slash to run the browser checks against that deployment. GitHub Actions builds and tests each push to main, then publishes only `dist/` to GitHub Pages.
 
 The packed aircraft meshes are checked in. To rebuild them after editing [the model](tools/kestrel.py), use Blender 5.0 in the repository root.
 
@@ -79,9 +79,11 @@ The vehicle and city use custom metallic-roughness shaders. A rolling cubemap re
 
 Rain falls through three nested volumes around the camera. The streaks follow the relative motion of the drops and aircraft, pick up nearby light and disappear behind solid surfaces. Storms add ripples, water on the lens, lightning and thunder.
 
-All sound is synthesized with Web Audio. Assets and fonts are served locally with no analytics, third-party player or ad network.
+Web Audio synthesizes the music, vehicles and thunder. A stereo rain recording loads only when rain is audible. Assets and fonts are served locally with no analytics, third-party player or ad network.
 
 ## Artwork and credits
+
+The rain uses a 36-second excerpt of [AMB Rain Loop 2](https://opengameart.org/content/amb-rain-loop-2) by XeonFolf ([CC0](https://creativecommons.org/publicdomain/zero/1.0/)). The recording was equalized and crossfaded for seamless looping.
 
 The environment paintings, facade and interior textures, illustrated posters and hologram artwork were made with OpenAI image generation. Fictional brands fill the city screens. An occasional Java Easter egg uses the [Vaadin](https://vaadin.com/) wordmark. Look to the right about 27 seconds into [Sky Shrine](https://vesanieminen.github.io/AI-slop/?district=shrine&seed=124828) at normal speed to spot the glowing reindeer. The [wordmark](https://brand.vaadin.com/images/vaadin-logo-light.svg), [symbol](https://brand.vaadin.com/images/vaadin-symbol.svg) and [ASCII reindeer](https://brand.vaadin.com/_astro/geeky-reindeer.C7OrV36e_1jAzhr.webp) come from [Vaadin's brand guide](https://brand.vaadin.com/). Vaadin is a trademark of its owner. This is an independent project.
 

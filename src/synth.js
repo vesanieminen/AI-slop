@@ -42,12 +42,12 @@ export class Synth {
     o.stop(t + duration + 0.08)
     return o
   }
-  noise(dest, when, duration, buffer = this.white) {
+  noise(dest, when, duration) {
     const source = this.ctx.createBufferSource()
-    source.buffer = buffer
+    source.buffer = this.white
     source.loop = true
     source.connect(dest)
-    source.start(when, this.rand() * buffer.duration)
+    source.start(when, this.rand() * this.white.duration)
     if (duration) source.stop(when + duration + 0.08)
     return source
   }

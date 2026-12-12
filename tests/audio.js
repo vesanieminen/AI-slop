@@ -60,6 +60,28 @@ async function music() {
   return [...names]
 }
 
+async function storm() {
+  // Isolate the recording at the default mix and render across its 36 s loop.
+  const ctx = new OfflineAudioContext(2, 37 * rate, rate)
+  const sound = new Soundtrack()
+  sound.scene(0, 2, false, false)
+  sound.init(ctx)
+  sound.wind.disconnect()
+  sound.master.gain.value = 0.82
+  sound.enabled = true
+  await sound.loadRain()
+  const audio = await ctx.startRendering()
+  for (const channel of [0, 1]) {
+    const data = audio.getChannelData(channel)
+    const level = rms(data, 3, 36)
+    check(level > 0.005 && level < 0.011, 'Storm rain is missing or too loud')
+    for (let i = 0; i < 10; i++) {
+      const start = 35.9 + i * 0.02
+      check(rms(data, start, start + 0.02) > 0.4 * level, 'Gap at the rain loop boundary')
+    }
+  }
+}
+
 async function traffic() {
   const camera = new PerspectiveCamera()
   const car = { position: new Vector3(), scale: new Vector3(1, 1, 1), visible: true }
@@ -67,12 +89,12 @@ async function traffic() {
   // on the same road lane must now be heard in the opposite ear.
   const [left, right] = await render(8, 0.05, (sound, time) => {
     if (time === 0) {
-      sound.scene(0, 0, true, false)
+      sound.scene(0, 3, true, false)
       for (const bus of [sound.engine, sound.wind, sound.rain]) bus.disconnect()
     }
     camera.rotation.y = time < 4 ? 0 : Math.PI
     car.position.set(-14, 3, 68 * ((time % 4) - 2))
-    if (time === 7) sound.scene(0, 0, true, true)
+    if (time === 7) sound.scene(0, 3, true, true)
     if (time === 7.25) sound.level('ambient', 0)
     sound.passBy([car], camera, time)
     const current = sound.flybys.cars[0]
@@ -93,6 +115,7 @@ async function traffic() {
 }
 
 export async function run() {
+  await storm()
   await traffic()
   return music()
 }

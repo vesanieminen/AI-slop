@@ -1,4 +1,4 @@
-import { random } from './world.js'
+import { rainfall, random } from './world.js'
 import { Flybys } from './flybys.js'
 import { Synth, hz } from './synth.js'
 import { Score } from './score.js'
@@ -14,7 +14,10 @@ export class Soundtrack extends Synth {
   rand = random(132)
   level(key, value) {
     this.values[key] = value
-    if (key === 'ambient' && !value) this.flybys?.clear()
+    if (key === 'ambient') {
+      if (value) this.loadRain()
+      else this.flybys?.clear()
+    }
     if (this.ctx) this[key].gain.setTargetAtTime(value, this.ctx.currentTime, 0.05)
   }
   async toggle() {
@@ -30,6 +33,7 @@ export class Soundtrack extends Synth {
       this.flybys.clear()
       this.suspend = setTimeout(() => ctx.suspend(), 400)
     } else {
+      this.loadRain()
       this.schedule()
       this.timer = setInterval(() => this.schedule(), 70)
     }
@@ -60,27 +64,8 @@ export class Soundtrack extends Synth {
     this.ambient = this.gain(this.master, this.values.ambient)
     const sr = ctx.sampleRate
     this.white = ctx.createBuffer(1, sr * 6, sr)
-    this.rainNoise = ctx.createBuffer(2, sr * 9, sr)
     const samples = this.white.getChannelData(0)
     for (let i = 0; i < samples.length; i++) samples[i] = this.rand() * 2 - 1
-    // Reuse a bank of short resonant impulses instead of calculating millions
-    // of trigonometric functions on the first interaction.
-    const ping = Array.from({ length: 48 }, (_, i) => {
-      const f = (hz(76 + i * 0.8) * Math.PI * 2) / sr
-      return Float32Array.from(
-        { length: 1100 },
-        (_, j) => Math.sin(f * j * (1 + j * 0.00034)) * Math.exp(-j * 0.0065),
-      )
-    })
-    for (let ch = 0; ch < 2; ch++) {
-      const drops = this.rainNoise.getChannelData(ch)
-      for (let i = 0; i < 16000; i++) {
-        const offset = Math.floor(this.rand() * (drops.length - 1200))
-        const impulse = ping[Math.floor(this.rand() * ping.length)]
-        const power = 0.008 + this.rand() ** 5 * 0.16
-        for (let j = 0; j < 1100; j++) drops[offset + j] += power * impulse[j]
-      }
-    }
     const ir = ctx.createBuffer(2, Math.floor(sr * 4.6), sr)
     for (let ch = 0; ch < 2; ch++) {
       const channel = ir.getChannelData(ch)
@@ -105,9 +90,7 @@ export class Soundtrack extends Synth {
     this.engine = this.gain(this.ambient, 0)
     for (const p of [-0.8, 0.8]) {
       const air = this.pan(this.wind, p)
-      const hiss = this.pan(this.gain(this.rain, 0.57), p)
       this.noise(this.filter(air, 'lowpass', 340), 0)
-      this.noise(this.filter(hiss, 'bandpass', 3800, 0.5), 0)
       const gust = this.filter(this.gain(air, 0.24), 'bandpass', 650, 1.2)
       const mod = ctx.createOscillator()
       mod.frequency.value = 0.065 + p * 0.019
@@ -115,7 +98,6 @@ export class Soundtrack extends Synth {
       mod.start()
       this.noise(gust, 0)
     }
-    this.noise(this.gain(this.rain, 1.6), 0, 0, this.rainNoise)
     this.noise(this.filter(this.engine, 'lowpass', 155), 0)
     this.intake = this.filter(this.gain(this.engine, 0.22), 'bandpass', 420)
     this.noise(this.intake, 0)
@@ -130,6 +112,33 @@ export class Soundtrack extends Synth {
     })
     this.flybys = new Flybys(this)
     this.scene(this.index, this.mode, this.flying, this.paused)
+  }
+  async loadRain() {
+    if (!this.enabled || !this.rainLevel || !this.values.ambient || this.rainStarted) return
+    this.rainStarted = true
+    const { ctx } = this
+    const layer = this.gain(this.rain, 0)
+    try {
+      const file = await fetch('./assets/rain.mp3')
+      if (!file.ok) throw new Error('Rain recording unavailable')
+      const buffer = await ctx.decodeAudioData(await file.arrayBuffer())
+      const drops = ctx.createBufferSource()
+      drops.buffer = buffer
+      // The recording repeats half a second on both sides of the splice.
+      // Loop inside those handles to skip any encoder padding.
+      drops.loop = true
+      drops.loopStart = 0.5
+      drops.loopEnd = 36.5
+      drops.connect(layer)
+      drops.start(ctx.currentTime, drops.loopStart)
+    } catch {
+      // Keep just a soft wash if the device cannot load or decode the field recording.
+      for (const side of [-0.73, 0.73]) {
+        const air = this.pan(this.gain(layer, 0.16), side)
+        this.noise(this.filter(air, 'bandpass', 1330, 0.73), ctx.currentTime)
+      }
+    }
+    layer.gain.setTargetAtTime(1, ctx.currentTime, 0.42)
   }
   throttle(speed) {
     this.speed = speed
@@ -153,7 +162,10 @@ export class Soundtrack extends Synth {
       this.start = t + 0.12
       this.step = 0
     }
-    this.rain.gain.setTargetAtTime([[0.038, 0, 0.03, 0][index], 0.005, 0.078, 0][mode], t, 0.75)
+    // Let light showers remain audible but keep a full storm behind the music.
+    this.rainLevel = 0.13 * rainfall(index, mode) ** 0.7
+    this.rain.gain.setTargetAtTime(this.rainLevel, t, 0.75)
+    this.loadRain()
     this.wind.gain.setTargetAtTime([0.12, 0.15, 0.082, 0.125][index], t, 1)
     this.throttle(this.speed)
     this.nextEnv = t + 2.2

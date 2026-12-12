@@ -1,5 +1,5 @@
 import { WebGLRenderer } from 'three'
-import { districts, modes, clamp, smooth, ranges } from './world.js'
+import { districts, modes, rainfall, clamp, smooth, ranges } from './world.js'
 import { overview } from './overlooks.js'
 import { Soundtrack } from './sound.js'
 import { songs } from './songs.js'
@@ -48,7 +48,8 @@ let flying = false,
   scene,
   renderer,
   working = false
-let atmosphere = Math.max(0, modes.indexOf(params.get('sky')))
+// Only an explicit choice follows the visitor to other districts and into share links.
+let skyOverride = Math.max(0, modes.indexOf(params.get('sky')))
 let reduced = prefs.get('motion', matchMedia('(prefers-reduced-motion: reduce)').matches)
 let quality = prefs.get('quality', 'auto'),
   resolution = 1
@@ -122,8 +123,17 @@ function address() {
   if (id || flying) url.searchParams.set('district', districts[id].id)
   if (flying) url.searchParams.set('seed', seed)
   if (flying && state.firstPerson) url.searchParams.set('view', 'forward')
-  if (atmosphere) url.searchParams.set('sky', modes[atmosphere])
+  if (skyOverride) url.searchParams.set('sky', modes[skyOverride])
   history.replaceState(null, '', url)
+}
+function applyWeather() {
+  const district = districts[id]
+  const mode = skyOverride || modes.indexOf(district.defaultSky ?? 'local')
+  if (mode !== state.mode) nextThunder = 6
+  state.mode = mode
+  state.rainfall = rainfall(id, mode)
+  $('#weather').value = modes[mode]
+  sound.scene(id, mode, flying, paused)
 }
 function updateLabels() {
   $('#districts').hidden = flying
@@ -150,7 +160,6 @@ function updateLabels() {
   icon('#pause', paused ? 'play' : 'pause')
   $('#pause').title = paused ? 'Resume flight (Space)' : 'Pause flight (Space)'
   $('#pause').setAttribute('aria-label', paused ? 'Resume flight' : 'Pause flight')
-  $('#weather').value = modes[atmosphere]
   if (scene) address()
 }
 let last = 0,
@@ -169,10 +178,8 @@ function render(now) {
   if (!reduced || (flying && !paused)) state.t += dt
   state.dt = paused ? 0 : dt * speed
   state.thrust = smooth(state.thrust, paused ? 0 : speed, 6, dt)
-  state.mode = atmosphere
   state.reduced = reduced
-  state.rainfall = [districts[id].rain, 0.025, 1, 0][atmosphere]
-  if (atmosphere === 2 && !reduced) {
+  if (state.mode === 2 && !reduced) {
     nextThunder -= dt
     if (nextThunder < 0) {
       nextThunder = 9 + Math.random() * 18
@@ -256,7 +263,7 @@ async function travel(index, flight = false, route = seed, first = false) {
     // Once Start flight becomes End flight, keep keyboard focus on the
     // relevant transport control so Space pauses the newly started route.
     if (flying && document.activeElement === $('#fly')) $('#pause').focus({ preventScroll: true })
-    sound.scene(id, atmosphere, flying, paused)
+    applyWeather()
     state.t = 0
     autoTier = compactGPU ? 1 : 2
     resolution = Math.min(devicePixelRatio, flying ? 1.16 : 1.7)
@@ -324,7 +331,7 @@ on('#shuffle', () => travel(id, true, newSeed()))
 on('#pause', () => {
   paused = !paused
   updateLabels()
-  sound.scene(id, atmosphere, flying, paused)
+  sound.scene(id, state.mode, flying, paused)
 })
 on('#speed', () => {
   speed = { 1: 1.5, 1.5: 2, 2: 0.5, 0.5: 1 }[speed]
@@ -430,9 +437,9 @@ $('#motion').onchange = (e) => {
   render(performance.now())
 }
 $('#weather').onchange = (e) => {
-  atmosphere = modes.indexOf(e.target.value)
+  skyOverride = modes.indexOf(e.target.value)
+  applyWeather()
   nextThunder = 2.5
-  sound.scene(id, atmosphere, flying, paused)
   address()
   render(performance.now())
 }
@@ -538,6 +545,7 @@ window.addEventListener('keydown', (e) => {
   if (key === 'f' && document.fullscreenEnabled) $('#fullscreen').click()
 })
 
+applyWeather()
 updateLabels()
 if (fallback) {
   renderer = canvasRenderer()
