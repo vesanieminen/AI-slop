@@ -1,0 +1,114 @@
+import { strict as assert } from 'node:assert'
+import { chromium } from 'playwright'
+import { preview } from 'vite'
+import { avenue, block } from '../src/blocks.js'
+import { MeshBasicMaterial } from 'three'
+
+// Verify that the streamed road is traversable and identical for shared links.
+const road = avenue(124828, 0)
+const ctx = { district: 0, seed: 124828, road, material: new MeshBasicMaterial() }
+const generate = () => block(8, ctx).mesh.geometry.attributes.position.data.array
+const first = generate()
+assert.deepEqual(first, generate())
+assert.ok(first.every(Number.isFinite))
+for (let s = 0; s < 100000; s += 5) assert.ok(road.height(s) > road.y(s) + 22)
+
+const live = process.env.TOUR_URL
+const server = live ? null : await preview({ base: '/AI-slop/', preview: { host: '127.0.0.1', port: 0 } })
+const url = live || 'http://127.0.0.1:' + server.httpServer.address().port + '/AI-slop/'
+const browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] })
+const errors = []
+async function open(page, suffix = '') {
+  page.on('pageerror', (err) => errors.push(err.message))
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') errors.push(msg.text())
+  })
+  page.on('response', (res) => {
+    if (res.status() >= 400) errors.push(res.status() + ' ' + res.url())
+  })
+  await page.goto(url + suffix)
+}
+async function scene(page, name) {
+  await page.waitForSelector('body[data-scene="' + name + '"]')
+  const canvas = page.locator('#view canvas')
+  assert.ok(await canvas.isVisible())
+  assert.ok(await page.locator('#poster').isHidden())
+  assert.deepEqual(errors, [])
+}
+try {
+  const page = await browser.newPage({ viewport: { width: 720, height: 405 }, reducedMotion: 'reduce' })
+  await open(page)
+  await scene(page, 'neon')
+  assert.equal(await page.title(), 'The Last City')
+  await page.click('#sound')
+  await page.waitForSelector('#sound[aria-pressed=true]')
+  await page.click('#settings')
+  await page.selectOption('#weather', 'storm')
+  await page.selectOption('#quality', 'low')
+  await page.fill('#ambient', '44')
+  await page.keyboard.press('Escape')
+  await page.click('#next')
+  await scene(page, 'bay')
+  await page.click('#next')
+  await scene(page, 'shrine')
+  await page.keyboard.press('ArrowRight')
+  await scene(page, 'spire')
+  await page.click('#next')
+  await scene(page, 'neon')
+  await page.keyboard.press('m')
+  await page.waitForSelector('#sound[aria-pressed=false]')
+  await page.click('#share')
+  assert.equal(await page.inputValue('#url'), url + '?sky=storm')
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('h')
+  assert.ok(await page.isVisible('#restore'))
+  await page.click('#view', { position: { x: 120, y: 106 } })
+  assert.ok(!(await page.isVisible('#restore')))
+  await page.click('#settings')
+  const download = page.waitForEvent('download')
+  await page.click('#capture')
+  const saved = await download
+  assert.ok(saved.suggestedFilename().endsWith('.jpg'))
+  assert.ok((await (await saved.createReadStream()).toArray()).reduce((n, b) => n + b.length, 0) > 5000)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.click('#fly')
+  await scene(page, 'flight')
+  await page.click('#pause')
+  await page.click('#speed')
+  assert.match(await page.textContent('#speed'), /1.5/)
+  const route = page.url()
+  assert.match(route, /seed=/)
+  await page.click('#shuffle')
+  await page.waitForFunction((old) => location.href !== old, route)
+  await page.click('#fly')
+  await scene(page, 'neon')
+  await page.close()
+  console.log('Overlooks, audio, settings, snapshot and flight controls passed.')
+
+  const shared = await browser.newPage({ viewport: { width: 450, height: 325 } })
+  await open(shared, '?district=bay&seed=124828&sky=night')
+  await scene(shared, 'flight')
+  assert.equal(await shared.textContent('#label'), 'Route 124828')
+  assert.equal(await shared.textContent('h1'), 'Echo Harbor')
+  await shared.close()
+
+  const fallback = await browser.newPage({ viewport: { width: 320, height: 600 } })
+  await fallback.addInitScript(() => {
+    const get = HTMLCanvasElement.prototype.getContext
+    HTMLCanvasElement.prototype.getContext = function (name, ...args) {
+      return name === 'webgl2' ? null : get.call(this, name, ...args)
+    }
+  })
+  await open(fallback, '?district=spire')
+  await scene(fallback, 'spire')
+  assert.ok(await fallback.isHidden('#fly'))
+  await fallback.click('#next')
+  await scene(fallback, 'neon')
+  await fallback.close()
+  assert.deepEqual(errors, [])
+  console.log('Shared flight, compatibility mode and asset checks passed at ' + url)
+} finally {
+  if (errors.length) console.error(errors)
+  await browser.close()
+  await server?.close()
+}

@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#060b17" />
+    <meta
+      name="description"
+      content="Four overlooks. An endless night flight. Explore a living cyberpunk metropolis with an original, evolving synth score."
+    />
+    <meta property="og:title" content="The Last City" />
+    <meta
+      property="og:description"
+      content="Put on headphones and fly through a living cyberpunk metropolis."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:image" content="https://vesanieminen.github.io/AI-slop/assets/preview.jpg" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="./mark.svg" />
+    <link rel="preload" href="./assets/neon.webp" as="image" />
+    <title>The Last City</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <svg aria-hidden="true" class="icons" xmlns="http://www.w3.org/2000/svg">
+      <symbol id="i-settings" viewBox="0 0 24 24">
+        <path d="M3 6h3m5 0h10M3 18h3m5 0h10M3 12h10m5 0h3" />
+        <circle cx="8.5" cy="6" r="2.2" />
+        <circle cx="15.5" cy="12" r="2.2" />
+        <circle cx="8.5" cy="18" r="2.2" />
+      </symbol>
+      <symbol id="i-expand" viewBox="0 0 24 24"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m6 0h5v-5" /></symbol>
+      <symbol id="i-contract" viewBox="0 0 24 24">
+        <path d="M4 9h5V4m11 5h-5V4M4 15h5v5m11-5h-5v5" />
+      </symbol>
+      <symbol id="i-share" viewBox="0 0 24 24">
+        <circle cx="6" cy="12" r="2.9" />
+        <circle cx="18" cy="5" r="2.9" />
+        <circle cx="18" cy="19" r="2.9" />
+        <path d="M8.6 10.5l6.8-4m-6.8 7l6.8 4" />
+      </symbol>
+      <symbol id="i-left" viewBox="0 0 24 24"><path d="M21 12H3m8-8-8 8 8 8" /></symbol>
+      <symbol id="i-right" viewBox="0 0 24 24"><path d="M3 12h18m-8-8 8 8-8 8" /></symbol>
+      <symbol id="i-close" viewBox="0 0 24 24"><path d="M5 5l14 14m0-14L5 19" /></symbol>
+      <symbol id="i-fly" viewBox="0 0 24 24">
+        <path d="M12 2 1.5 21 12 16l10.5 5z" fill="currentColor" stroke="none" />
+        <path d="M12 11v9" stroke="var(--aqua)" />
+      </symbol>
+      <symbol id="i-pause" viewBox="0 0 24 24"><path stroke-width="4" d="M8 5v14m8-14v14" /></symbol>
+      <symbol id="i-play" viewBox="0 0 24 24"><path fill="currentColor" d="M6 4v16l13-8z" /></symbol>
+      <symbol id="i-shuffle" viewBox="0 0 24 24">
+        <path d="M3 6h2c6 0 8 12 14 12h2m-4-4 4 4-4 4M3 18c4 0 5-1 7-4M14 9c2-3 3-3 7-3m-4-4 4 4-4 4" />
+      </symbol>
+      <symbol id="i-eye" viewBox="0 0 24 24">
+        <path d="M2 12q10-15 20 0-10 15-20 0Z" />
+        <circle cx="12" cy="12" r="3" />
+      </symbol>
+      <symbol id="i-hide" viewBox="0 0 24 24">
+        <path d="M3 3l18 18M6 7Q4 8 2 12q6 9 14 6M10 5q7-2 12 7l-3 4m-9-6a3 3 0 0 0 4 4" />
+      </symbol>
+      <symbol id="i-camera" viewBox="0 0 24 24">
+        <path d="M3 7h4l2-3h6l2 3h4q1 0 1 1v11H2V8q0-1 1-1z" />
+        <circle cx="12" cy="12.5" r="4" />
+      </symbol>
+      <symbol id="i-cross" viewBox="0 0 24 24">
+        <path d="M12 2v5m0 10v5M2 12h5m10 0h5" />
+        <circle cx="12" cy="12" r="7" />
+      </symbol>
+    </svg>
+    <main>
+      <div id="view" aria-label="Interactive city view. Drag to look around and scroll or pinch to zoom.">
+        <img src="./assets/neon.webp" id="poster" alt="" fetchpriority="high" />
+      </div>
+      <div id="shade"></div>
+      <div id="transition"></div>
+      <div id="hud">
+        <header>
+          <div class="brand"><img src="./mark.svg" alt="" />The Last City</div>
+          <nav class="tools" aria-label="Experience">
+            <button
+              id="sound"
+              class="glass"
+              aria-label="Enable sound"
+              aria-pressed="false"
+              title="Toggle sound (M)"
+            >
+              <span class="meter" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+              <span id="sound-label">Sound off</span>
+            </button>
+            <button class="glass round" id="share" aria-label="Share" title="Share this view">
+              <svg><use href="#i-share" /></svg>
+            </button>
+            <button class="glass round" id="settings" aria-label="Settings" title="Settings (S)">
+              <svg><use href="#i-settings" /></svg>
+            </button>
+            <button class="glass round" id="fullscreen" aria-label="Fullscreen" title="Fullscreen (F)">
+              <svg><use href="#i-expand" /></svg>
+            </button>
+          </nav>
+        </header>
+        <footer>
+          <div id="location" aria-live="polite">
+            <div class="eyebrow"><span class="slashes"></span><span id="label">District 01</span></div>
+            <h1>Neon Heights</h1>
+            <nav id="districts" aria-label="Districts">
+              <button
+                id="prev"
+                class="glass round"
+                title="Previous district (←)"
+                aria-label="Previous district"
+              >
+                <svg><use href="#i-left" /></svg>
+              </button>
+              <button id="next" class="glass round" title="Next district (→)" aria-label="Next district">
+                <svg><use href="#i-right" /></svg>
+              </button>
+              <div id="steps"></div>
+            </nav>
+            <div id="piloting" hidden>
+              <button class="glass round" id="pause" aria-label="Pause flight" title="Pause flight (Space)">
+                <svg><use href="#i-pause" /></svg>
+              </button>
+              <button class="glass round" id="shuffle" aria-label="New route" title="New route (R)">
+                <svg><use href="#i-shuffle" /></svg>
+              </button>
+              <button class="glass" id="speed" title="Change speed">1× speed</button>
+            </div>
+          </div>
+          <div class="actions">
+            <button id="fly" class="primary">
+              <svg><use href="#i-fly" /></svg><span>Start flight</span>
+            </button>
+          </div>
+        </footer>
+      </div>
+      <button id="restore" class="glass round" title="Show controls (H)" aria-label="Show controls" hidden>
+        <svg><use href="#i-eye" /></svg>
+      </button>
+      <div id="toast" role="status"></div>
+      <dialog aria-labelledby="prefs-heading" id="prefs">
+        <div class="dialogtitle">
+          <h2 id="prefs-heading">Settings</h2>
+          <button class="round close" aria-label="Close settings">
+            <svg><use href="#i-close" /></svg>
+          </button>
+        </div>
+        <div class="line">
+          <label for="mix">Sound</label><input id="mix" type="checkbox" role="switch" />
+        </div>
+        <div class="line">
+          <label for="music">Music</label><input id="music" type="range" min="0" max="100" value="70" />
+        </div>
+        <div class="line">
+          <label for="ambient">City sounds</label
+          ><input id="ambient" type="range" min="0" max="100" value="75" />
+        </div>
+        <hr />
+        <div class="line">
+          <label for="weather">Atmosphere</label
+          ><select id="weather">
+            <option value="local">District default</option>
+            <option value="night">Midnight</option>
+            <option value="storm">Thunderstorm</option>
+            <option value="dusk">Sunset</option>
+          </select>
+        </div>
+        <div class="line">
+          <label for="motion">Reduce motion</label><input id="motion" type="checkbox" role="switch" />
+        </div>
+        <div class="line">
+          <label for="quality">Resolution</label
+          ><select id="quality">
+            <option value="auto">Adaptive</option>
+            <option value="high">High</option>
+            <option value="low">Battery saver</option>
+          </select>
+        </div>
+        <hr />
+        <div class="dual">
+          <button class="glass" id="hide">
+            <svg><use href="#i-hide" /></svg>Hide controls
+          </button>
+          <button class="glass" id="capture">
+            <svg><use href="#i-camera" /></svg>Save image
+          </button>
+        </div>
+        <p class="hint">Drag to look around. Scroll or pinch to zoom. Double-tap to reset your view.</p>
+      </dialog>
+      <dialog id="sharing" aria-labelledby="share-heading">
+        <div class="dialogtitle">
+          <h2 id="share-heading">Share this view</h2>
+          <button class="round close" aria-label="Close sharing">
+            <svg><use href="#i-close" /></svg>
+          </button>
+        </div>
+        <p id="route-note"></p>
+        <input id="url" aria-label="Share link" readonly />
+        <div class="dual">
+          <button class="glass" id="copy">Copy link</button
+          ><button class="glass" id="device-share">Share via…</button>
+        </div>
+      </dialog>
+      <noscript>Enable JavaScript to explore The Last City.</noscript>
+    </main>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
