@@ -2,6 +2,7 @@ import { WebGLRenderer } from 'three'
 import { districts, modes, clamp, smooth, ranges } from './world.js'
 import { overview } from './overlooks.js'
 import { Soundtrack } from './sound.js'
+import { songs } from './songs.js'
 import { canvasRenderer, paintedView } from './fallback.js'
 
 const $ = (s) => document.querySelector(s)
@@ -72,7 +73,7 @@ const state = {
   tier: autoTier,
   lens: clamp(prefs.get('bloom', 1), 0, 2),
   look: resetPose(),
-  passBy: (x, range) => sound.passBy(x, range),
+  passBy: (ships, camera, time) => sound.passBy(ships, camera, time),
   crossing: () => sound.crossing(),
 }
 
@@ -142,6 +143,7 @@ function updateLabels() {
   icon('#fly', flying ? 'close' : 'fly')
   $('#label').textContent = flying ? 'Route ' + String(seed).padStart(6, '0') : 'District 0' + (id + 1)
   $('h1').textContent = districts[id].name
+  $('#track-title').textContent = songs[id].title
   document.querySelectorAll('#steps button').forEach((el, i) => el.setAttribute('aria-current', i === id))
   $('#speed span').textContent = speed + '×'
   $('#speed').setAttribute('aria-label', 'Flight speed ' + speed + ' times. Change speed')

@@ -38,6 +38,7 @@ function convoy(scene, road, lights, seed, district, geo, panorama, uniforms) {
       speed: i === 0 ? 23 : lane > 0 ? -(22 + rand() * 23) : 17 + rand() * 24,
     }
   })
+  const ships = drones.map((v) => v.ship)
   return function move(distance, t, passBy, day, camera, tier) {
     traffic?.(distance, t, camera, tier)
     for (const [i, v] of drones.entries()) {
@@ -71,8 +72,8 @@ function convoy(scene, road, lights, seed, district, geo, panorama, uniforms) {
       ship.visible = dist < [115, 182, 242, 325][tier] ** 2
       ship.material.uniforms.evening.value = day
       engineLights(ship, lights, t + i, 1 - opacity)
-      if (d < 120 && d > 0 && Math.abs(y - road.height(distance)) < 58) passBy(v.lane * 0.56, d)
     }
+    passBy(ships, camera, t)
   }
 }
 

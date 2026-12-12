@@ -30,12 +30,14 @@ export function engineLights(ship, lights, t, brightness = 1) {
 }
 
 export function makeRoutes(data, project, group, geo, panorama) {
-  return data.map(([duration, phase, size, ...coords], i) => {
+  const ships = []
+  const routes = data.map(([duration, phase, size, ...coords], i) => {
     const ship = craft(geo, panorama, i % 3)
     const curve = new T.CatmullRomCurve3(coords.map((p) => project(...p)))
     const dir = new T.Vector3()
     group.add(ship)
-    return (t, lights, passBy) => {
+    ships.push(ship)
+    return (t, lights) => {
       const u = (t / duration + phase) % 1
       curve.getPoint(u, ship.position)
       curve.getTangent(u, dir)
@@ -46,9 +48,12 @@ export function makeRoutes(data, project, group, geo, panorama) {
       ship.material.uniforms.mileage.value = t * 38
       ship.material.uniforms.fog.value = clamp((-ship.position.z - 170) / 900, 0, 0.9)
       engineLights(ship, lights, t + i)
-      if (i === 0 && u > 0.12 && u < 0.88) passBy(ship.position.x / -ship.position.z, -ship.position.z)
     }
   })
+  return (t, lights, passBy, camera) => {
+    for (const route of routes) route(t, lights)
+    passBy(ships, camera, t)
+  }
 }
 
 export function stream(points, count, duration, lights, project, reverse = false) {

@@ -4,7 +4,7 @@
 
 [Explore The Last City](https://vesanieminen.github.io/AI-slop/)
 
-Visit four overlooks, then take an endless flight through the city in the Kestrel. Turn on sound for *Afterimage*, an original electronic score with a changing rhythm section, radio chimes, rain and passing air traffic. Headphones bring out the stereo motion.
+Visit four overlooks, then take an endless flight through the city in the Kestrel. Turn on sound for four original electronic songs, radio chimes, rain and passing air traffic. Headphones bring out the stereo motion.
 
 ## Take a flight
 
@@ -24,6 +24,19 @@ Each link starts a flight on route 124828. The first stretch follows the skyline
 - Press **S** for settings. Adjust the music and city sounds, try a thunderstorm, tune lens bloom, reduce motion or save a clean image.
 - Use the eye button in the top right or press **H** to hide and show controls. You can also tap the scene to bring them back. **M** toggles audio, **F** toggles fullscreen on supported devices, **R** changes the route and **Esc** returns from flight.
 - WebGL 2 enables 3D flight. A Canvas 2D fallback keeps the four overlooks, sound, rain and zoom available without it.
+
+## Music and traffic
+
+Each district has its own [score](src/songs.js). The music crossfades as you switch districts. Starting a flight brings in more percussion without interrupting the melody. The track title appears under **Music** in Settings.
+
+| District | Song | Sound |
+| --- | --- | --- |
+| Neon Heights | *Afterimage* | A low, distorted sequencer and a gliding lead over the rain |
+| Echo Harbor | *Tidal Memory* | Electric piano in 6/8 with a deep, bending call beneath it |
+| Sky Shrine | *Paper Lanterns* | Plucked strings, breathy flute and staggered drum accents |
+| Solstice | *Sunward* | Bright arpeggios, wide strings and a rising brass theme |
+
+The closest flying cars have individual motors, turbines and slipstreams. The stereo position follows the camera, pitch changes with relative motion, and a quieter reflection comes back from the other side of the street. Use **City sounds** to adjust the traffic and weather together, independently of the music.
 
 ## Graphics
 
@@ -46,7 +59,7 @@ npm run build
 npm test
 ```
 
-The tests inspect the aircraft and animated projections, check flight clearance, compare streamed and freshly generated buildings, and measure billboard frequency. A WebGL test checks animated fin highlights before bloom and verifies that the walls stay behind the windows on long flights. A browser tour serves the production bundle at the repository subpath and checks controls, share links, graphics recovery and compatibility mode. Set `TOUR_URL` to an existing deployment URL with a trailing slash to run the browser checks against that deployment. GitHub Actions builds and tests each push to main, then publishes only `dist/` to GitHub Pages.
+The tests inspect the aircraft and animated projections, check flight clearance, compare streamed and freshly generated buildings, and measure billboard frequency. A WebGL test checks animated fin highlights before bloom and verifies that the walls stay behind the windows on long flights. An offline audio test renders all four songs, checks their transitions and verifies that the direction and pitch of a passing car follow the camera and its motion. A browser tour serves the production bundle at the repository subpath and checks controls, share links, graphics recovery and compatibility mode. Set `TOUR_URL` to an existing deployment URL with a trailing slash to run the browser checks against that deployment. GitHub Actions builds and tests each push to main, then publishes only `dist/` to GitHub Pages.
 
 The packed aircraft meshes are checked in. To rebuild them after editing [the model](tools/kestrel.py), use Blender 5.0 in the repository root.
 

@@ -698,7 +698,7 @@ export async function overview(index) {
     blossoms?.tick(t)
     sail?.(t, lights)
     for (const f of streams) f(t)
-    for (const f of routes) f(t, lights, passBy)
+    routes(t, lights, passBy, camera)
     beacons.forEach((v, i) => {
       const pulse = Math.pow(Math.max(0, Math.sin(t * 3 + i * 1.7)), 6)
       const d = -v.z

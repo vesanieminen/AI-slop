@@ -248,28 +248,32 @@ async function checkWebGL(page) {
   })
   assert.equal(code, 0, 'Unexpected WebGL failure')
 }
-// Bundle the isolated rendering tests in memory. Keep diagnostics and
-// shader instrumentation out of the published site.
-async function checkPixels() {
+// Bundle the audio and rendering checks in memory to keep diagnostics
+// and shader instrumentation out of the published site.
+async function browserCheck(entry) {
   const [bundle] = await build({
     logLevel: 'error',
-    build: { write: false, lib: { entry: 'tests/pixels.js', formats: ['iife'], name: 'pixelChecks' } },
+    build: { write: false, lib: { entry, formats: ['iife'], name: 'checks' } },
   })
   const page = await browser.newPage()
   try {
     await page.addScriptTag({ content: bundle.output[0].code })
-    const { peaks, covered, missing, error } = await page.evaluate(() => window.pixelChecks.run())
-    assert.equal(error, 0)
-    for (const peak of peaks) assert.ok(peak > 1 && peak < 32, 'Invalid hologram radiance ' + peak)
-    assert.ok(covered > 10000, 'Missing window mask')
-    assert.equal(missing, 0, 'Backing wall broke through the glass')
-    console.log('Checked whale and koi highlights and', covered, 'window pixels.')
+    return await page.evaluate(() => window.checks.run())
   } finally {
     await page.close()
   }
 }
 try {
-  if (!live) await checkPixels()
+  if (!live) {
+    const songs = await browserCheck('tests/audio.js')
+    console.log('Stereo flybys and district transitions passed for', songs.join(', '))
+    const { peaks, covered, missing, error } = await browserCheck('tests/pixels.js')
+    assert.equal(error, 0)
+    for (const peak of peaks) assert.ok(peak > 1 && peak < 32, 'Invalid hologram radiance ' + peak)
+    assert.ok(covered > 10000, 'Missing window mask')
+    assert.equal(missing, 0, 'Backing wall broke through the glass')
+    console.log('Checked whale and koi highlights and', covered, 'window pixels.')
+  }
   const page = await browser.newPage({ viewport: { width: 720, height: 405 }, reducedMotion: 'reduce' })
   await open(page)
   await scene(page, 'neon')
@@ -295,6 +299,7 @@ try {
   await page.click('#sound')
   await page.waitForSelector('#sound[aria-pressed=true]')
   await page.click('#settings')
+  assert.equal(await page.textContent('#track-title'), 'Afterimage')
   await page.selectOption('#weather', 'storm')
   await page.selectOption('#quality', 'low')
   assert.ok(await page.locator('#range-note').isHidden())
@@ -304,11 +309,14 @@ try {
   await page.keyboard.press('Escape')
   await page.click('#next')
   await scene(page, 'bay')
+  assert.equal(await page.textContent('#track-title'), 'Tidal Memory')
   await page.click('#next')
   await scene(page, 'shrine')
+  assert.equal(await page.textContent('#track-title'), 'Paper Lanterns')
   assert.ok(resources.has('reindeer.webp') && resources.has('vaadin-symbol.svg'))
   await page.keyboard.press('ArrowRight')
   await scene(page, 'spire')
+  assert.equal(await page.textContent('#track-title'), 'Sunward')
   await page.click('#next')
   await scene(page, 'neon')
   await page.keyboard.press('m')
@@ -331,6 +339,7 @@ try {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.click('#fly')
   await scene(page, 'flight')
+  assert.equal(await page.textContent('#track-title'), 'Afterimage')
   // Avoid false positives from an intact interface over a blank WebGL buffer.
   const crop = { x: 65, y: 210, width: 260, height: 310 }
   const image = await page.screenshot({ clip: crop, type: 'jpeg', quality: 90 })

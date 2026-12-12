@@ -206,7 +206,11 @@
           <label for="mix">Sound</label><input id="mix" type="checkbox" role="switch" />
         </div>
         <div class="line">
-          <label for="music">Music</label><input id="music" type="range" min="0" max="100" value="70" />
+          <div>
+            <label for="music">Music</label>
+            <span id="track-title"></span>
+          </div>
+          <input id="music" type="range" min="0" max="100" value="70" aria-describedby="track-title" />
         </div>
         <div class="line">
           <label for="ambient">City sounds</label

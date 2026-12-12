@@ -410,6 +410,11 @@ input {
   accent-color: var(--aqua);
   margin: 0;
 }
+#track-title {
+  display: block;
+  color: var(--aqua);
+  font-size: 12px;
+}
 input[type='range'] {
   width: 48%;
 }
