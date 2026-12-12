@@ -230,6 +230,17 @@ async function scene(page, name) {
   assert.ok(await page.locator('#poster').isHidden())
   assert.deepEqual(errors, [])
 }
+async function checkHideControls(page) {
+  const hide = page.locator('.tools').getByRole('button', { name: 'Hide controls' })
+  const show = page.getByRole('button', { name: 'Show controls' })
+  const position = await hide.boundingBox()
+  await hide.click()
+  assert.ok(await page.locator('#hud[inert][aria-hidden=true]').count())
+  assert.deepEqual(await show.boundingBox(), position)
+  await show.click()
+  assert.ok(await hide.isVisible())
+  assert.ok(await show.isHidden())
+}
 async function checkWebGL(page) {
   const code = await page.locator('#view canvas').evaluate((canvas) => {
     const gl = canvas.getContext('webgl2')
@@ -305,6 +316,8 @@ try {
   await page.click('#share')
   assert.equal(await page.inputValue('#url'), url + '?sky=storm')
   await page.keyboard.press('Escape')
+  assert.ok(await page.isVisible('#fullscreen'))
+  await checkHideControls(page)
   await page.keyboard.press('h')
   assert.ok(await page.isVisible('#restore'))
   await page.click('#view', { position: { x: 120, y: 106 } })
@@ -336,6 +349,7 @@ try {
   ]) {
     assert.ok(resources.has(asset), 'missing asset ' + asset)
   }
+  await checkHideControls(page)
   assert.ok(await page.isVisible('#angle'))
   await page.click('#angle')
   assert.match(page.url(), /view=forward/)
@@ -416,6 +430,7 @@ try {
 
   const fallback = await browser.newPage({ viewport: { width: 320, height: 600 } })
   await fallback.addInitScript(() => {
+    Object.defineProperty(document, 'fullscreenEnabled', { value: false })
     const get = HTMLCanvasElement.prototype.getContext
     HTMLCanvasElement.prototype.getContext = function (name, ...args) {
       return name === 'webgl2' ? null : get.call(this, name, ...args)
@@ -424,6 +439,8 @@ try {
   await open(fallback, '?district=shrine&seed=124828')
   await scene(fallback, 'shrine')
   assert.ok(await fallback.isHidden('#bloom'))
+  assert.ok(await fallback.isHidden('#fullscreen'))
+  await checkHideControls(fallback)
   await fallback.click('#next')
   await scene(fallback, 'spire')
   assert.ok(await fallback.isHidden('#fly'))

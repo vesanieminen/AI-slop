@@ -379,28 +379,37 @@ view.onwheel = (e) => {
 }
 view.oncontextmenu = (e) => e.preventDefault()
 
+const hud = $('#hud')
+const restore = $('#restore')
+let fadeTimer
+function revealRestore() {
+  if (restore.hidden) return
+  clearTimeout(fadeTimer)
+  restore.classList.remove('fade')
+  fadeTimer = setTimeout(() => restore.classList.add('fade'), 1600)
+}
 function showHud(clean = false) {
+  const moveFocus = (clean ? $('#hide-ui') : restore).matches(':focus-visible')
   document.body.classList.toggle('clean', clean)
-  $('#hud').setAttribute('aria-hidden', clean)
-  $('#hud').inert = clean
-  $('#restore').hidden = !clean
+  hud.inert = clean
+  hud.setAttribute('aria-hidden', clean)
+  restore.hidden = !clean
+  if (moveFocus) (clean ? restore : $('#hide-ui')).focus({ preventScroll: true })
   if (clean) {
-    $('#restore').classList.remove('fade')
-    toast('Tap to show controls', 1700)
-    setTimeout(() => $('#restore').classList.add('fade'), 1900)
+    revealRestore()
+    toast('Tap the scene to show controls', 1600)
+  } else {
+    clearTimeout(fadeTimer)
+    $('#toast').classList.remove('visible')
   }
 }
+on('#hide-ui', () => showHud(true))
 on('#hide', () => {
   $('#prefs').close()
   showHud(true)
 })
 on('#restore', () => showHud())
-document.addEventListener('pointermove', () => {
-  if ($('#restore').hidden) return
-  $('#restore').classList.remove('fade')
-  clearTimeout(showHud.timer)
-  showHud.timer = setTimeout(() => $('#restore').classList.add('fade'), 1400)
-})
+document.addEventListener('pointermove', revealRestore)
 
 on('#settings', () => $('#prefs').showModal())
 document.querySelectorAll('dialog').forEach((d) => {
@@ -465,20 +474,15 @@ on('#copy', async () => {
   }
 })
 on('#device-share', () => navigator.share({ title: 'The Last City', url: location.href }).catch(() => {}))
+$('#fullscreen').hidden = !document.fullscreenEnabled
 on('#fullscreen', async () => {
   try {
     if (document.fullscreenElement) await document.exitFullscreen()
-    else if (document.fullscreenEnabled) await document.documentElement.requestFullscreen()
-    else showHud(true)
+    else await document.documentElement.requestFullscreen()
   } catch {
     toast('Fullscreen is unavailable in this browser')
   }
 })
-if (!document.fullscreenEnabled) {
-  icon('#fullscreen', 'hide')
-  $('#fullscreen').setAttribute('aria-label', 'Hide controls')
-  $('#fullscreen').title = 'Hide controls'
-}
 document.onfullscreenchange = () => icon('#fullscreen', document.fullscreenElement ? 'contract' : 'expand')
 
 for (const key of ['music', 'ambient']) {
@@ -515,9 +519,9 @@ window.addEventListener('keydown', (e) => {
   const key = e.key.toLowerCase()
   if (key === 'arrowleft') step(-1)
   if (key === 'arrowright') step(1)
-  if (key === 'h') showHud($('#restore').hidden)
+  if (key === 'h') showHud(restore.hidden)
   if (key === 'escape') {
-    if (!$('#restore').hidden) showHud()
+    if (!restore.hidden) showHud()
     else if (flying) travel(id)
     else reset()
   }
@@ -529,7 +533,7 @@ window.addEventListener('keydown', (e) => {
   if (key === 'r' && flying) $('#shuffle').click()
   if (key === 'm') toggleSound()
   if (key === 's') $('#settings').click()
-  if (key === 'f') $('#fullscreen').click()
+  if (key === 'f' && document.fullscreenEnabled) $('#fullscreen').click()
 })
 
 updateLabels()

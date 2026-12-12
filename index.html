@@ -104,7 +104,7 @@
       <div id="transition"></div>
       <div id="hud">
         <header>
-          <div class="brand"><img src="./mark.svg" alt="" />The Last City</div>
+          <div class="brand"><img src="./mark.svg" alt="" /><span>The Last City</span></div>
           <nav class="tools" aria-label="Experience">
             <button
               id="sound"
@@ -133,6 +133,16 @@
             </button>
             <button class="glass round" id="fullscreen" aria-label="Fullscreen" title="Fullscreen (F)">
               <svg><use href="#i-expand" /></svg>
+            </button>
+            <button
+              class="glass round"
+              id="hide-ui"
+              aria-label="Hide controls"
+              aria-controls="hud"
+              aria-keyshortcuts="H"
+              title="Hide controls (H)"
+            >
+              <svg><use href="#i-hide" /></svg>
             </button>
           </nav>
         </header>
@@ -173,7 +183,15 @@
           </div>
         </footer>
       </div>
-      <button id="restore" class="glass round" title="Show controls (H)" aria-label="Show controls" hidden>
+      <button
+        id="restore"
+        class="glass round"
+        title="Show controls (H)"
+        aria-label="Show controls"
+        aria-controls="hud"
+        aria-keyshortcuts="H"
+        hidden
+      >
         <svg><use href="#i-eye" /></svg>
       </button>
       <div id="toast" role="status"></div>

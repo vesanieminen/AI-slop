@@ -22,7 +22,7 @@ Each link starts a flight on route 124828. The first stretch follows the skyline
 - Choose **Start flight** to follow the district's skyway. Drag to orbit the Kestrel. Press **C** or use the camera button to switch between the chase and forward views.
 - Pause the flight to inspect the vehicle from any angle. The bottom controls also let you change speed and roll a new route. **Share** copies a link to the beginning of the same route with the selected district, atmosphere and camera mode.
 - Press **S** for settings. Adjust the music and city sounds, try a thunderstorm, tune lens bloom, reduce motion or save a clean image.
-- Press **H** to hide controls, then click or tap to restore them. **M** toggles audio, **F** toggles fullscreen on supported devices, **R** changes the route and **Esc** returns from flight.
+- Use the eye button in the top right or press **H** to hide and show controls. You can also tap the scene to bring them back. **M** toggles audio, **F** toggles fullscreen on supported devices, **R** changes the route and **Esc** returns from flight.
 - WebGL 2 enables 3D flight. A Canvas 2D fallback keeps the four overlooks, sound, rain and zoom available without it.
 
 ## Graphics

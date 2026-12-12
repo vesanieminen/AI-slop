@@ -115,6 +115,13 @@ footer,
 .dialogtitle {
   justify-content: space-between;
 }
+header {
+  height: var(--control);
+  gap: 8px;
+}
+.tools {
+  flex: none;
+}
 footer {
   align-items: flex-end;
 }
@@ -125,6 +132,8 @@ nav,
   gap: 12px;
 }
 .brand {
+  flex: 1;
+  container-type: inline-size;
   font:
     800 clamp(16px, 1.35vw, 25px)/1 'Orbitron',
     sans-serif;
@@ -134,6 +143,7 @@ nav,
   text-shadow: 0 2px 12px #020711aa;
 }
 .brand img {
+  flex: none;
   width: clamp(38px, 3vw, 54px);
   filter: drop-shadow(0 0 11px #1bd8ff40);
 }
@@ -327,12 +337,15 @@ h1 {
 }
 #restore {
   position: absolute;
-  right: var(--space);
+  right: max(var(--space), env(safe-area-inset-right));
   top: var(--top);
   transition: opacity 0.4s;
 }
 #restore.fade {
-  opacity: 0;
+  opacity: 0.36;
+}
+#restore:focus-visible {
+  opacity: 1;
 }
 #toast {
   pointer-events: none;
@@ -355,12 +368,6 @@ h1 {
 body[data-scene='flight'] #toast {
   top: calc(var(--top) + var(--control) + 18px);
   bottom: auto;
-}
-@media (max-width: 448px) {
-  body[data-scene='flight'] .brand {
-    font-size: 0;
-    gap: 0;
-  }
 }
 #toast.visible {
   transform: translate(-50%, 0);
@@ -508,8 +515,7 @@ p {
   #steps button:hover::after {
     background: #fffe;
   }
-  #restore.fade:hover,
-  #restore:focus-visible {
+  #restore.fade:hover {
     opacity: 1;
   }
 }
@@ -676,5 +682,32 @@ p {
   }
   .brand img {
     width: 27px;
+  }
+}
+@media (max-width: 319px) {
+  :root {
+    --space: 10px;
+    --control: 34px;
+  }
+  .tools,
+  #districts {
+    gap: 4px;
+  }
+  #steps button {
+    padding: 0 2px;
+  }
+}
+@container (102px <= width <= 126px) {
+  .brand img {
+    width: 27px;
+  }
+  .brand span {
+    font-size: 10px;
+    letter-spacing: 0.06em;
+  }
+}
+@container (width < 102px) {
+  .brand span {
+    display: none;
   }
 }
