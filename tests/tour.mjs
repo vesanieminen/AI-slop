@@ -226,6 +226,24 @@ try {
   const page = await browser.newPage({ viewport: { width: 720, height: 405 }, reducedMotion: 'reduce' })
   await open(page)
   await scene(page, 'neon')
+  // An idle overview must remain available after the compositor has
+  // presented it, even if reduced motion prevents any subsequent draws.
+  const still = await page.locator('#view canvas').evaluate(async (canvas) => {
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    const gl = canvas.getContext('webgl2')
+    const pixels = new Uint8Array(32 * 32 * 4)
+    gl.readPixels(
+      Math.floor(canvas.width / 2) - 16,
+      Math.floor(canvas.height / 2) - 16,
+      32,
+      32,
+      gl.RGBA,
+      gl.UNSIGNED_BYTE,
+      pixels,
+    )
+    return pixels.some((channel, i) => i % 4 !== 3 && channel > 20)
+  })
+  assert.ok(still, 'Static overview lost its image after presentation')
   assert.equal(await page.title(), 'The Last City')
   await page.click('#sound')
   await page.waitForSelector('#sound[aria-pressed=true]')
@@ -314,18 +332,21 @@ try {
   })
   await open(shared, '?district=bay&seed=124828&sky=night')
   await scene(shared, 'flight')
+  // Sample the very first exposed frame, before pausing or changing the view.
+  const harborFrame = () =>
+    shared.screenshot({
+      clip: { x: 82, y: 60, width: 280, height: 175 },
+      type: 'jpeg',
+      quality: 90,
+    })
+  assert.ok((await harborFrame()).length > 2200, 'Blank frame after removing the poster')
   assert.equal(await shared.textContent('#label'), 'Route 124828')
   assert.equal(await shared.textContent('h1'), 'Echo Harbor')
   assert.equal(await shared.textContent('#range-note span'), '3.56 km')
   await shared.keyboard.press('Space')
   await shared.waitForSelector('#pause[aria-label="Resume flight"]')
   await checkWebGL(shared)
-  const center = await shared.screenshot({
-    clip: { x: 82, y: 60, width: 280, height: 175 },
-    type: 'jpeg',
-    quality: 90,
-  })
-  assert.ok(center.length > 2200)
+  assert.ok((await harborFrame()).length > 2200, 'Blank paused flight')
   // Simulate a GPU reset while paused. Restoration must work even when
   // reduced motion means there may be no subsequent animation frame.
   const reset = await shared.locator('#view canvas').evaluate(async (canvas) => {
@@ -350,12 +371,7 @@ try {
   if (reset) {
     await checkWebGL(shared)
     assert.equal(await shared.getAttribute('#pause', 'aria-label'), 'Resume flight')
-    const recovered = await shared.screenshot({
-      clip: { x: 82, y: 60, width: 280, height: 175 },
-      type: 'jpeg',
-      quality: 90,
-    })
-    assert.ok(recovered.length > 2200)
+    assert.ok((await harborFrame()).length > 2200, 'Blank flight after graphics recovery')
     await shared.keyboard.press('Escape')
     await scene(shared, 'bay')
     await checkWebGL(shared)

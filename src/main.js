@@ -13,6 +13,10 @@ const gpuCanvas = document.createElement('canvas')
 const gl = gpuCanvas.getContext('webgl2', {
   alpha: false,
   antialias: false,
+  // Keep the composed frame visible across WebKit presentation, resizing
+  // and static reduced-motion views. All depth tests run offscreen.
+  preserveDrawingBuffer: true,
+  depth: false,
   powerPreference: 'high-performance',
 })
 const fallback = !gl
@@ -100,7 +104,10 @@ function resize() {
   )
   state.w = Math.max(1, Math.round(innerWidth * ratio))
   state.h = Math.max(1, Math.round(innerHeight * ratio))
-  renderer?.setSize(state.w, state.h, false)
+  const canvas = renderer?.domElement
+  if (canvas && (canvas.width !== state.w || canvas.height !== state.h)) {
+    renderer.setSize(state.w, state.h, false)
+  }
 }
 window.addEventListener('resize', resize)
 function reset() {
@@ -255,6 +262,8 @@ async function travel(index, flight = false, route = seed, first = false) {
     resize()
     last = performance.now()
     render(last)
+    // A reduced-motion overview may have no further animation frames.
+    gl?.flush()
     $('#poster').hidden = true
     document.body.dataset.scene = flying ? 'flight' : districts[id].id
     if (!first && flying)
@@ -499,6 +508,7 @@ $('#mix').onchange = toggleSound
 document.addEventListener('visibilitychange', () => {
   sound.visibility(document.hidden)
   last = performance.now()
+  if (!document.hidden && reduced) render(last)
 })
 window.addEventListener('keydown', (e) => {
   if (document.querySelector('dialog[open]') || e.ctrlKey || e.altKey || e.metaKey || e.repeat) return
