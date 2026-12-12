@@ -37,7 +37,8 @@ export function garden(g, site) {
     const px = X + x,
       pz = Z + z
     g.box(px, 0, pz, 3.8, base, 3.8, 4, bronze)
-    if (i % 2 === 0) g.box(px + X * 0.063, 0, pz + Z * 0.063, 0.55, base, 0.54, 5, i % 4 ? gold : ice)
+    if (i % 2 === 0)
+      g.box(px + X * 0.063, 0, pz + Z * 0.063, 0.55, base - 0.18, 0.54, 5, i % 4 ? gold : ice)
     for (let j = 0; j < 6; j++) {
       const pole = (u) => [
         px - 0.18 * X * (1 - Math.cos(u)),
@@ -105,7 +106,7 @@ function roof(g, x, y, z, width) {
     for (let i = 0; i < sections; i++) {
       const u = (i / sections) * 2 - 1,
         v = ((i + 1) / sections) * 2 - 1
-      g.quad(point(u, 0, -0.8), point(v, 0, -0.8), point(v, 0), point(u, 0), 4, bronze, 2, 0.8)
+      g.quad(point(u, 0, -0.74), point(v, 0, -0.74), point(v, 0), point(u, 0), 4, bronze, 2, 0.8)
       g.quad(
         point(u, 0, -0.91),
         point(v, 0, -0.91),
@@ -153,7 +154,7 @@ function sanctuary(g, x, y, z, w, levels) {
     const size = w * (1 - 0.087 * floor),
       r = size * 0.289
     g.box(x, base, z, 2 * r, 12.76, 2 * r, 29, [1.52, 1.02, 0.81])
-    front(g, x, base + 1.6, z + r + 0.04, r * 1.93, 5, 26)
+    front(g, x, base + 1.6, z + r + 0.22, r * 1.93, 5, 26)
     g.box(x, base, z, size * 0.72, 1.08, size * 0.72, 4, lacquer)
     g.box(x, base + 1.06, z, size * 0.716, 0.25, size * 0.716, 5, paper)
     for (const dir of [-1, 1]) {

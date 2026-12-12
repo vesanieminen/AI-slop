@@ -62,11 +62,12 @@ export function cityStream(scene, ctx, spectres, vapor) {
   const add = (id) => {
     const part = take('near', id)
     if (part.vents.length) {
-      part.steam = steam(part.vents, vapor)
+      part.steam = steam(part.vents, vapor, part.mesh.position.z)
       part.mesh.add(part.steam)
     }
     if (part.signal) {
       part.projector = signal(part.signal, spectres, id)
+      part.projector.position.z -= part.mesh.position.z
       part.mesh.add(part.projector)
     }
     scene.add(part.mesh)
@@ -120,7 +121,8 @@ export function cityStream(scene, ctx, spectres, vapor) {
     if (dt > 0 && s % length > 12) prepare(current, reach)
     return sight
   }
-  const facing = new T.Vector3()
+  const facing = new T.Vector3(),
+    projectorPosition = new T.Vector3()
   function detail(camera, tier, pixels, t) {
     camera.getWorldDirection(facing)
     const z = camera.position.z
@@ -149,7 +151,7 @@ export function cityStream(scene, ctx, spectres, vapor) {
       part.proxy.layers.mask = 8 | (reflect ? 2 : 0) | (visible && coarse ? 1 : 0)
       if (part.steam) part.steam.visible = distance < 460 && visible
       if (part.projector) {
-        const d = part.projector.position.distanceTo(camera.position)
+        const d = part.projector.getWorldPosition(projectorPosition).distanceTo(camera.position)
         part.projector.visible = d < 645
         if (part.projector.visible) part.projector.tick(t, d, pixels)
       }

@@ -43,7 +43,7 @@ function shrine(g, x, y, z) {
       z + 6.6 * Math.cos((i * Math.PI) / 8),
     ])
     g.extrude(ring, high - 97, 99, metal, vermilion, metal, 0.72)
-    g.box(cx, 0, z, 17, high - 97, 17, 1, [1.3, 0.74, 0.5], 0.91)
+    g.box(cx, 0, z, 17, high - 97.4, 17, 1, [1.3, 0.74, 0.5], 0.91)
     g.box(cx, high - 105, z, 16, 10, 16)
     g.box(cx, high - 98, z, 16.3, 1, 16.3, lit, gold)
     g.box(cx, high - 3, z, 12, 4, 12, metal, black, 1.22)
@@ -290,7 +290,7 @@ function docks(g, road, s, side) {
   ]
   const variant = Math.abs(Math.floor(s / 320) + g.phase)
   g.box(port, 21, z, 46, 15, 134, 1, [0.71, 0.89, 1])
-  g.box(port - side * 22, 33, z, 3, 0.75, 134, lit, colors.blue)
+  g.box(port - side * 22, 33, z, 3, 0.75, 134.48, lit, colors.blue)
   g.box(port - side * 19, 36, z, 1.3, 1.04, 134, metal, bearing)
   function beam(x0, y0, x1, y1, cz, gauge, mat) {
     const pairs = [
@@ -412,11 +412,11 @@ function transit(g, road, s, side) {
   for (const dir of [-1, 1]) {
     const tx = x + dir * 56
     g.box(tx, 0, z, 18, y + 9, 20, 0, [0.93, 1.07, 1.28], 0.75)
-    g.box(tx, 0, z + 10, 1.1, y, 1, lit, colors.blue)
+    g.box(tx, 0, z + 10, 1.1, y + 0.24, 1, lit, colors.blue)
     g.box(tx + dir * 2, y - 22, z, 13, 22, 12, 1, grayBlue, 1.8)
     g.box(tx, y - 12, z, 14, 12, 16, metal, grayBlue, 1.6)
     g.box(tx, y - 6, z, 17, 12, 19)
-    g.box(tx, y - 4, z + 10, 12, 1, 1, lit, colors.blue)
+    g.box(tx, y - 4, z + 10.11, 12, 0.84, 1.2, lit, colors.blue)
     g.light(tx, y - 4, z + 11, 21, colors.blue)
     g.box(tx, y + 8, z, 1.5, 28, 2, metal, black, 0.3)
     g.light(tx, y + 36, z, 17, colors.red, true)
@@ -494,13 +494,13 @@ export function signalTower(g, { district: id, road }, index, start) {
       z + Math.cos((i * Math.PI) / 8) * r,
     ])
   const alloy = [0.154, 0.187, 0.242]
-  g.extrude(ring(9.4), 0, y - 18, 0, [0.72, 0.88, 1.26])
+  g.extrude(ring(9.4), 0, y - 18.5, 0, [0.72, 0.88, 1.26])
   g.extrude(ring(9.7), y - 23, 5, metal, alloy, metal, 1.09)
-  g.extrude(ring(10.49), y - 19, 0.62, lit, tint)
+  g.extrude(ring(10.78), y - 19, 0.62, lit, tint)
   g.extrude(ring(6.6), y - 18, 13, 2, [0.81, 1.18, 1.1])
   g.extrude(ring(6.63), y - 6, 4, metal, black, metal, 1.8)
   g.extrude(ring(11.9), y - 2, 1.46, metal, alloy)
-  g.extrude(ring(11.96), y - 1.11, 0.36, lit, tint)
+  g.extrude(ring(12.1), y - 1.11, 0.36, lit, tint)
   g.extrude(ring(8.7), y - 0.55, 0.46, lit, tint, lit)
   for (let i = 0; i < 8; i++) {
     const a = (i * Math.PI) / 4

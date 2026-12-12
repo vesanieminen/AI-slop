@@ -3,7 +3,7 @@ import { searchlights } from './illumination.js'
 import { wildlife } from './wildlife.js'
 import { transitTraffic } from './transit.js'
 import { Rain } from './precipitation.js'
-import { districts, clamp, mix, random, Lights, dispose, texture } from './world.js'
+import { districts, clamp, mix, random, Lights, dispose, texture, nearPlane } from './world.js'
 import { weatherField } from './atmosphere.js'
 import { foliage } from './botany.js'
 import { wayfinding } from './placards.js'
@@ -108,7 +108,7 @@ export async function flight(district, seed) {
   horizon.wrapS = T.MirroredRepeatWrapping
   walls.anisotropy = 4
   const scene = new T.Scene(),
-    camera = new T.PerspectiveCamera(63, 1, 0.38, 6800)
+    camera = new T.PerspectiveCamera(63, 1, nearPlane, 6800)
   const road = avenue(seed, district)
   const reflection = new GroundMirror()
   const sun = new Sunlight()

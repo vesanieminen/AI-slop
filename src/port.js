@@ -126,7 +126,7 @@ function quay(g, site) {
     g.light(px, h - 9, face, 24, colors.red, true)
     aerial(g, px - dir * 7, h, z, 23 + dir * 12)
     for (let i = 0; i < 5; i++) {
-      g.box(edge - side * 1.12, 45 + i * 18, pz, 0.47, 0.74, 3.7, 5, amber)
+      g.box(edge - side * 1.12, 45 + i * 18, pz, 0.47, 0.74, 4.04, 5, amber)
       g.light(edge - side * 1.44, 45 + i * 18, pz, 11, amber)
     }
   }
@@ -145,7 +145,7 @@ function quay(g, site) {
   g.beam(cx - side * 11, y + 33.4, z + 10, side, ice)
   if (g.coarse) return
   pipes(g.fine, edge, 31, z - d * 0.43, side, h - 40, 3, 1.32)
-  for (const i of [0, 1, 2]) walkway(g.fine, edge, displayY - 1 - i * 16, z, side, d)
+  for (const i of [0, 1, 2]) walkway(g.fine, edge, displayY - 1 - i * 16, z, side, d - 0.52)
   for (let j = 0; j < 8; j++) {
     const a = (j * Math.PI) / 4,
       b = a + Math.PI * 0.25

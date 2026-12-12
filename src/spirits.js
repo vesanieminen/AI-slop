@@ -241,7 +241,7 @@ function kitsune(g) {
 const vertex = /* glsl */ `
   uniform float t;
   attribute vec3 info;
-  varying vec3 local,n,world,id;
+  centroid varying vec3 local,n,toEye,id;
   mat2 rotate(float a){return mat2(cos(a),sin(a),-sin(a),cos(a));}
   void main(){
     vec3 p=position;
@@ -293,11 +293,13 @@ const vertex = /* glsl */ `
     }
     #endif
     n=mat3(modelMatrix)*N;
-    world=(modelMatrix*vec4(p,1.)).xyz;
-    gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
+    vec4 view=modelViewMatrix*vec4(p,1.);
+    toEye=-view.xyz*mat3(viewMatrix);
+    gl_Position=projectionMatrix*view;
   }`
 
 const glints = /* glsl */ `
+  vec3 unit(vec3 v){return v*inversesqrt(max(dot(v,v),1.e-12));}
   float hash(vec2 p){
     vec3 a=fract(vec3(p.xyx)*vec3(.1031,.11369,.13787));
     a+=dot(a,a.yzx+19.19);
@@ -313,10 +315,10 @@ const glints = /* glsl */ `
 `
 const whale = /* glsl */ `
   uniform float t,opacity;
-  varying vec3 local,n,world,id;
+  centroid varying vec3 local,n,toEye,id;
   ${glints}
   void main(){
-    vec3 N=normalize(n),eye=normalize(cameraPosition-world);
+    vec3 N=unit(n),eye=unit(toEye);
     float y=local.y,x=local.x;
     float side=abs(local.z);
     float rim=pow(clamp(1.-abs(dot(N,eye)),0.,1.),2.);
@@ -371,10 +373,10 @@ const whale = /* glsl */ `
 const ornament = /* glsl */ `
   uniform float t,opacity;
   uniform sampler2D motif;
-  varying vec3 local,n,world,id;
+  centroid varying vec3 local,n,toEye,id;
   ${glints}
   void main(){
-    vec3 N=normalize(n),eye=normalize(cameraPosition-world);
+    vec3 N=unit(n),eye=unit(toEye);
     float rim=pow(clamp(1.-abs(dot(N,eye)),0.,1.),1.84);
     int part=int(id.x+.5);
     float pulse=sin(t*3.+local.y*5.);
@@ -402,9 +404,12 @@ const ornament = /* glsl */ `
     else if(part==7)color=vec3(.014,.007,.004);
     else if(part>=4)color=gold;
     else{
-      float line=pow(max(0.,cos(id.z*86.+id.y*.92)),5.);
-      color=mix(tangerine,amber,id.y)*(.24+.62*glow+line*1.6)+gold*rim;
-      float edge=min(min(id.z,1.-id.z),1.-id.y);
+      // A subpixel fin may cover one MSAA sample but miss the pixel centre.
+      // Bound the edge distance before exponentiation, even at grazing angles.
+      vec2 fin=clamp(id.yz,0.,1.);
+      float line=pow(max(0.,cos(fin.y*86.+fin.x*.92)),5.);
+      color=mix(tangerine,amber,fin.x)*(.24+.62*glow+line*1.6)+gold*rim;
+      float edge=min(min(fin.y,1.-fin.y),1.-fin.x);
       color+=gold*.63*exp(-48.*edge);
       a=.46+line*.33;
     }

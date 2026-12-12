@@ -6,6 +6,9 @@ export const districts = [
   { id: 'shrine', name: 'Sky Shrine', focus: 777, rain: 0.22, color: '#ff70b3' },
   { id: 'spire', name: 'Solstice', focus: 974, rain: 0, color: '#ffb57d' },
 ]
+// The chase arm keeps even the tail several metres from the lens. Spend
+// depth precision on the skyline and thin trim in both the view and probe.
+export const nearPlane = 2.5
 // Radius of the streamed city in metres for each adaptive GPU tier.
 export const ranges = [1350, 2250, 3560, 5400]
 export const modes = ['local', 'night', 'storm', 'dusk']

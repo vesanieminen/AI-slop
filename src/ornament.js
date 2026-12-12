@@ -66,8 +66,8 @@ export function accent(g, x, y, z, w, d, color, size = 0.29) {
 export function label(g, x, y, z, w, h, id, side = 0) {
   if (!side) g.box(x, y - 0.47, z - 0.67, w + 1.23, h + 0.94, 1.3, 4, black)
   else g.box(x + side * 0.67, y - 0.47, z, 1.3, h + 0.94, w + 1.23, 4, black)
-  if (!side) front(g, x, y, z + 0.08, w, h, 31 + id)
-  else lateral(g, x - 0.08 * side, y, z, w, h, side, 31 + id)
+  if (!side) front(g, x, y, z + 0.22, w, h, 31 + id)
+  else lateral(g, x - 0.22 * side, y, z, w, h, side, 31 + id)
   if (id >= 8) return
   const c = [neon, neon, ice, ice, neon, amber, [0.57, 0.14, 1], gold][id]
   for (let j = 0; j < 4; j++)
@@ -116,7 +116,7 @@ export function walkway(g, x, y, z, side, d) {
     g.box(out, y, pz, 0.106, 1.67, 0.106, 4, bronze)
     if (i % 2 === 0) g.box(x - side * 0.47, y - 1, pz, 2.2, 1.13, 0.37, 4, gunmetal, 1.79)
   }
-  g.box(out, y + 0.14, z, 0.18, 0.14, d, 5, gold)
+  g.box(out - side * 0.23, y + 0.14, z, 0.24, 0.14, d - 0.38, 5, gold)
 }
 
 // A tapered beam with a square cross section oriented along an arbitrary

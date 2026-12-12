@@ -41,6 +41,8 @@ const vertex = /* glsl */ `
     float radius=(.86+key*.57+4.4*soft*soft)*max(.81,height);
     vec2 shift=dir*len*position.y+vec2(dir.y,-dir.x)*position.x*radius;
     head.xy+=shift*head.w*2./pixels;
+    // Keep out-of-focus drops between the lens and the near plane.
+    head.z=max(head.z,-head.w);
     gl_Position=head;
     shape=position.xy;
     vec3 local=vec3(.11,.216,.317);

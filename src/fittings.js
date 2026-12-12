@@ -152,7 +152,7 @@ export function mounting(g, a, b, c, phase, tint) {
 
 // Animated steam is emitted only from a cooling stack. Its base stays in
 // world space. Higher up the air carries it downwind across the rooftop.
-export function steam(vents, material) {
+export function steam(vents, material, originZ = 0) {
   const pos = [],
     uv = [],
     tint = [],
@@ -165,7 +165,7 @@ export function steam(vents, material) {
       [1, 1],
       [0, 1],
     ]) {
-      pos.push(x, y, z)
+      pos.push(x, y, z - originZ)
       uv.push(u, v)
       tint.push(...accent, phase)
     }

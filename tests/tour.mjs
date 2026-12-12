@@ -2,8 +2,8 @@ import { strict as assert } from 'node:assert'
 import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 import { chromium } from 'playwright'
-import { preview } from 'vite'
-import { avenue, block } from '../src/blocks.js'
+import { build, preview } from 'vite'
+import { avenue, block, length } from '../src/blocks.js'
 import { MeshBasicMaterial, Scene } from 'three'
 import { cityStream } from '../src/streaming.js'
 import { ranges } from '../src/world.js'
@@ -92,8 +92,17 @@ for (let s = 0; s < 100000; s += 5) assert.ok(road.height(s) > road.y(s) + 22)
     const geo = approach[key].geometry
     assert.deepEqual(geo.attributes.position.data.array, fresh[key].geometry.attributes.position.data.array)
     assert.deepEqual(geo.index.array, fresh[key].geometry.index.array)
+    assert.deepEqual(geo.attributes.normal.array, fresh[key].geometry.attributes.normal.array)
     assert.ok(geo.index.array.every((v) => v < geo.attributes.position.count))
     fresh[key].geometry.dispose()
+  }
+  scene.updateMatrixWorld()
+  for (const [id, part] of stream.blocks) {
+    const z = -(id + 0.5) * length
+    for (const mesh of [part.mesh, part.proxy, part.details, part.steam]) {
+      if (mesh) assert.equal(mesh.matrixWorld.elements[14], z)
+    }
+    if (part.projector) assert.equal(part.projector.matrixWorld.elements[14], part.signal.z)
   }
   stream.update(648, 0, 0)
   assert.equal(scene.children.length, initial)
@@ -122,6 +131,7 @@ for (const [district, expected] of [
     const far = block(id, { ...ctx, road: path, district, distant: ctx.material }, true)
     const pos = far.geometry.attributes.position
     assert.ok(pos.data.array.every(Number.isFinite))
+    assert.equal(far.position.z, -(id + 0.5) * length)
     const types = far.geometry.attributes.kind
     for (let i = 0; i < types.count; i += 4) cladding.add(types.getX(i))
     far.geometry.dispose()
@@ -136,21 +146,26 @@ for (const district of [0, 1, 2, 3]) {
   const path = avenue(ctx.seed, district)
   for (const id of [-1, 0, 1, 2, 3, 4, 5, 6, 7, 9, 15, 27, 42, 63, 106]) {
     const { mesh, details, vents, lamps } = block(id, { ...ctx, road: path, district })
-    const plume = steam(vents, ctx.material)
+    const plume = steam(vents, ctx.material, mesh.position.z)
     assert.ok(plume.geometry.attributes.tint.array.every(Number.isFinite))
     plume.geometry.dispose()
     assert.ok(lamps.every(([p, size, color]) => [...p, size, ...color].every(Number.isFinite)))
+    assert.equal(mesh.position.z, -(id + 0.5) * length)
     for (const obj of [mesh, details]) {
       const pos = obj.geometry.attributes.position
       assert.ok(pos.data.array.every(Number.isFinite))
+      const normal = obj.geometry.attributes.normal
+      assert.equal(normal.count, pos.count)
       for (let i = 0; i < pos.count; i += 4) {
+        const magnitude = Math.hypot(normal.getX(i), normal.getY(i), normal.getZ(i))
+        assert.ok(Math.abs(magnitude - 1) < 0.001, 'Invalid building normal')
         const x = [],
           y = [],
           s = []
         for (let j = i; j < i + 4; j++) {
           x.push(pos.getX(j))
           y.push(pos.getY(j))
-          s.push(-pos.getZ(j))
+          s.push(-pos.getZ(j) - mesh.position.z)
         }
         const start = Math.min(...s),
           end = Math.max(...s)
@@ -222,7 +237,28 @@ async function checkWebGL(page) {
   })
   assert.equal(code, 0, 'Unexpected WebGL failure')
 }
+// Bundle the isolated rendering tests in memory. Keep diagnostics and
+// shader instrumentation out of the published site.
+async function checkPixels() {
+  const [bundle] = await build({
+    logLevel: 'error',
+    build: { write: false, lib: { entry: 'tests/pixels.js', formats: ['iife'], name: 'pixelChecks' } },
+  })
+  const page = await browser.newPage()
+  try {
+    await page.addScriptTag({ content: bundle.output[0].code })
+    const { peaks, covered, missing, error } = await page.evaluate(() => window.pixelChecks.run())
+    assert.equal(error, 0)
+    for (const peak of peaks) assert.ok(peak > 1 && peak < 32, 'Invalid hologram radiance ' + peak)
+    assert.ok(covered > 10000, 'Missing window mask')
+    assert.equal(missing, 0, 'Backing wall broke through the glass')
+    console.log('Checked whale and koi highlights and', covered, 'window pixels.')
+  } finally {
+    await page.close()
+  }
+}
 try {
+  if (!live) await checkPixels()
   const page = await browser.newPage({ viewport: { width: 720, height: 405 }, reducedMotion: 'reduce' })
   await open(page)
   await scene(page, 'neon')

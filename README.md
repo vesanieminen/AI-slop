@@ -46,7 +46,7 @@ npm run build
 npm test
 ```
 
-The tests inspect the aircraft and animated projections, check flight clearance, compare streamed and freshly generated buildings, and measure billboard frequency. A browser tour serves the production bundle at the repository subpath and checks controls, share links, graphics recovery and compatibility mode. Set `TOUR_URL` to an existing deployment URL with a trailing slash to run the browser checks against that deployment. GitHub Actions builds and tests each push to main, then publishes only `dist/` to GitHub Pages.
+The tests inspect the aircraft and animated projections, check flight clearance, compare streamed and freshly generated buildings, and measure billboard frequency. A WebGL test checks animated fin highlights before bloom and verifies that the walls stay behind the windows on long flights. A browser tour serves the production bundle at the repository subpath and checks controls, share links, graphics recovery and compatibility mode. Set `TOUR_URL` to an existing deployment URL with a trailing slash to run the browser checks against that deployment. GitHub Actions builds and tests each push to main, then publishes only `dist/` to GitHub Pages.
 
 The packed aircraft meshes are checked in. To rebuild them after editing [the model](tools/kestrel.py), use Blender 5.0 in the repository root.
 

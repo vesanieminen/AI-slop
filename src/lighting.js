@@ -132,30 +132,43 @@ export function skyMesh(uniforms) {
   return mesh
 }
 
+// Both levels of detail use the same local coordinates and depth calculation.
+// Keep material IDs, room seeds and normals constant across a triangle. Even
+// tiny interpolation errors can otherwise select a different hashed room.
+const buildingSurface = /* glsl */ `
+  varying vec2 st;
+  varying vec3 localPos,eye;
+  flat varying vec3 light,plane;
+  flat varying float surface,rnd,level;
+`
+const buildingVertex = /* glsl */ `
+  ${buildingSurface}
+  uniform float t;
+  attribute float kind, phase;
+  attribute vec3 tint;
+  void main() {
+    localPos=position;
+    if(kind>46.5){
+      float bend=kind>48.5?1.-uv.y:uv.y;
+      localPos.xz+=bend*vec2(.12,.22)*sin(t*1.6+position.y*.48+phase);
+    }
+    st=uv;
+    surface=kind;
+    rnd=phase;
+    level=floor(position.y-uv.y+.5);
+    light=tint;
+    plane=normal;
+    vec4 view=modelViewMatrix*vec4(localPos,1.);
+    eye=view.xyz*mat3(viewMatrix);
+    gl_Position=projectionMatrix*view;
+  }`
+
 export function cityMaterial(uniforms, capture = false, lite = false) {
   return new T.ShaderMaterial({
     defines: capture ? { CAPTURE: 1 } : lite ? { ECONOMY: 1 } : {},
     side: T.FrontSide,
     uniforms,
-    vertexShader: `
-      uniform float t;
-      attribute float kind, phase;
-      attribute vec3 tint;
-      varying vec3 vPos,light;
-      varying vec2 st;
-      varying float surface,rnd;
-      void main() {
-        vPos=position;
-        if(kind>46.5){
-          float bend=kind>48.5?1.-uv.y:uv.y;
-          vPos.xz+=bend*vec2(.12,.22)*sin(t*1.6+position.y*.48+phase);
-        }
-        st=uv;
-        surface=kind;
-        rnd=phase;
-        light=tint;
-        gl_Position=projectionMatrix*modelViewMatrix*vec4(vPos,1.);
-      }`,
+    vertexShader: buildingVertex,
     fragmentShader:
       air +
       /* glsl */ `
@@ -169,9 +182,8 @@ export function cityMaterial(uniforms, capture = false, lite = false) {
       uniform vec4 clipSurface;
       uniform float hasMirror;
       uniform sampler2D wave;
-      varying vec3 vPos,light;
-      varying vec2 st;
-      varying float surface,rnd;
+      ${buildingSurface}
+      vec3 vPos;
       float hash(vec2 p){
         vec3 p3=fract(vec3(p.xyx)*.1031);
         p3+=dot(p3,p3.yzx+33.33);
@@ -244,33 +256,39 @@ export function cityMaterial(uniforms, capture = false, lite = false) {
         float grainy=.28+key*.28;
         inside=mix(inside,grainy,smoothstep(129.,330.,range));
         vec3 c=mix(vec3(.4,.69,1.),vec3(1.,.559,.225),smoothstep(.16,.76,hash(cell.yx)));
-        return c*jamb*power*inside*coverage;
+        float span=max(length(dFdx(pane)),length(dFdy(pane)));
+        return c*mix(jamb*power*inside,.042,smoothstep(.22,.85,span))*coverage;
       }
       // Also used for the curtain walls of the larger landmarks. The main
       // facade atlas takes over once a window occupies only a few pixels.
       vec3 apartments(vec3 col, vec3 d,vec3 n,vec2 bay,float range,inout float glass,bool lobby) {
-        vec2 cell=floor(bay)+vec2(0.,floor(vPos.y-st.y+.5));
+        vec2 cell=floor(bay)+vec2(0.,level);
         float seed=hash(cell+floor(rnd*119.)+.4);
         vec2 span=vec2(length(dFdx(bay)),length(dFdy(bay)));
         float footprint=max(span.x,span.y)*2.;
+        // A curtain wall must retain the same textured rooms in the simplified
+        // mesh and reflections. Fade to the mip-filtered facade at long range.
+        #ifdef CAPTURE
+        if(!lobby)return col;
+        float activity=0.;
+        #else
+        float activity=(1.-smoothstep(.034,.12,footprint))*(1.-smoothstep(127.,265.,range));
+        #endif
         float strength=lobby?1.:smoothstep(.59,.65,seed);
-        if(lobby)col=mix(vec3(.047,.087,.123),vec3(.817,.531,.293),step(.27,seed)*(.45+.44*seed));
-        #ifndef CAPTURE
-        if(strength>.01 && range<510.) {
+        if(strength>.01 && range<(lobby?1200.:510.)) {
           vec2 pos=(fract(bay)-.5)*2.;
           vec2 ray=vec2(dot(d,vec3(n.z,0.,-n.x)),d.y)/max(.16,-dot(d,n));
-          float activity=(1.-smoothstep(.034,.12,footprint))*(1.-smoothstep(127.,265.,range));
           vec3 inside=room(pos,ray,seed,footprint,activity,t);
           inside*=lobby?(.91+.39*seed):(.49+.85*fract(seed*18.31));
           float edge=max(abs(pos.x),abs(pos.y));
-          float coverage=1.-smoothstep(lobby?.958:.77,lobby?.996:.87,edge);
-          if(!lobby)coverage*=1.-smoothstep(.61,.74,abs(pos.y));
+          float coverage=1.-smoothstep(.77,.87,edge);
+          coverage*=1.-smoothstep(.61,.74,abs(pos.y));
           float fade=(1.-smoothstep(211.,510.,range))*(1.-smoothstep(.33,.86,footprint));
           float reveal=fade*strength*coverage;
+          if(lobby)reveal=(1.-smoothstep(610.,1200.,range))*(1.-smoothstep(.41,1.08,footprint));
           col=mix(col,inside,reveal);
           glass=mix(glass,.78,reveal);
         }
-        #endif
         return col;
       }
       vec3 facade(float type,vec3 n,vec3 d,float range,float up,float rim,vec3 sun){
@@ -332,12 +350,15 @@ export function cityMaterial(uniforms, capture = false, lite = false) {
         return col;
       }
       vec3 cladding(float type,vec3 n,vec3 d,float range,vec3 sun) {
-        vec2 uv=mix(vec2(dot(vPos.xz,vec2(n.z,-n.x)),vPos.y),vPos.xz,abs(n.y));
+        vec2 uv=mix(vec2(dot(localPos.xz,vec2(n.z,-n.x)),localPos.y),localPos.xz,abs(n.y));
         vec2 cell=uv*vec2(.46,.22);
         vec2 edge=abs(fract(cell)-.5);
-        float seam=(1.-smoothstep(.472,.5,max(edge.x,edge.y)))*.32+.68;
+        // Reduce contrast as individual panel joints become subpixel.
+        float span=max(length(dFdx(cell)),length(dFdy(cell)));
+        float filtered=smoothstep(.09,.74,span);
+        float seam=mix(1.-.32*smoothstep(.472,.5,max(edge.x,edge.y)),.982,filtered);
         float stains=texture2D(walls,uv*.012).r;
-        float patina=hash(floor(cell));
+        float patina=mix(hash(floor(cell)),.5,filtered);
         float material=.81+.18*patina+stains*.34;
         float lacquer=step(.45,light.r)*(1.-step(.095,light.g));
         vec3 base=light*material*seam;
@@ -459,14 +480,13 @@ export function cityMaterial(uniforms, capture = false, lite = false) {
         return c+vec3(.24,.26,.29)*dash+vec3(.56,.46,.31)*lines;
       }
       void main(){
+        vPos=cameraPosition+eye;
         #ifdef CAPTURE
         if(reflecting>0. && (surface==6.||surface==9.||dot(clipSurface,vec4(vPos,1.))<.03))discard;
         #endif
-        vec3 eye=vPos-cameraPosition;
         float range=length(eye);
         vec3 d=eye/range;
-        vec3 n=cross(dFdx(vPos),dFdy(vPos));
-        n*=inversesqrt(max(.00000000001,dot(n,n)));
+        vec3 n=plane;
         vec3 reflection=reflect(d,n);
         float rim=pow(max(0.,1.-abs(dot(n,d))),3.);
         vec3 sun=sunDirection;
@@ -534,32 +554,19 @@ export function cityMaterial(uniforms, capture = false, lite = false) {
 export function distantMaterial(uniforms) {
   return new T.ShaderMaterial({
     uniforms,
-    vertexShader: `
-    attribute float kind,phase;
-    attribute vec3 tint;
-    varying vec3 vPos,light;
-    varying vec2 st;
-    varying float surface,rnd;
-    void main(){
-      vPos=position;light=tint;
-      st=uv;surface=kind;rnd=phase;
-      gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
-    }`,
+    vertexShader: buildingVertex,
     fragmentShader:
       air +
       /*glsl*/ `
-    varying vec3 vPos,light;
-    varying vec2 st;
-    varying float surface,rnd;
+    ${buildingSurface}
     uniform sampler2D walls;
     uniform vec3 sunDirection;
     void main(){
-      vec3 eye=vPos-cameraPosition;
+      vec3 vPos=cameraPosition+eye;
       float range=length(eye);
       vec3 d=eye/range;
       float type=floor(surface+.5);
-      vec3 n=cross(dFdx(vPos),dFdy(vPos));
-      n*=inversesqrt(max(.00000000001,dot(n,n)));
+      vec3 n=plane;
       vec3 col=light*.44;
       if(type<4.||type==26.){
         vec2 uv=st*vec2(.03,.0075);

@@ -40,13 +40,22 @@ export const brdf = /* glsl */ `
   }
 `
 
+// A non-finite colour in a half-float scene must never propagate through
+// the whole bloom pyramid or across the lens streaks. Keep valid highlights.
+const sampleScene = /* glsl */ `
+  vec3 sceneColor(vec2 uv) {
+    vec3 c=texture2D(source,uv).rgb;
+    return mix(vec3(0.),c,lessThanEqual(abs(c),vec3(65504.)));
+  }`
+
 const extract = /* glsl */ `
   uniform sampler2D source;
   uniform vec2 px;
   uniform float threshold;
   varying vec2 vUv;
+  ${sampleScene}
   vec3 read(vec2 p) {
-    vec3 c=texture2D(source,p).rgb;
+    vec3 c=max(vec3(0.),sceneColor(p));
     float power=max(c.r,max(c.g,c.b));
     float soft=clamp(power-threshold*.5,0.,threshold);
     float gain=max(power-threshold,soft*soft/(2.*threshold+.00001));
@@ -114,6 +123,7 @@ const compose = /* glsl */ `
   uniform vec2 projectionScale,clipRange;
   uniform float focus,exposureTime,aperture;
 
+  ${sampleScene}
   float viewDistance(float z) {
     return clipRange.x*clipRange.y/(clipRange.y-(clipRange.y-clipRange.x)*z);
   }
@@ -140,6 +150,10 @@ const compose = /* glsl */ `
     float total=1.;
     float ao=0.;
     float rad=clamp(.05*z,.28,7.8);
+    // Across a silhouette the neighbouring depth belongs to another object.
+    // Its slope would otherwise draw a dark, flickering rim in the fog.
+    float jump=max(abs(dFdx(z)),abs(dFdy(z)));
+    float aoFade=(1.-smoothstep(.35,1.,jump/rad))*(1.-smoothstep(360.,520.,z));
     vec2 scale=rad/(projectionScale*z);
     vec2 blade=vec2(.893,.45);
     for(int i=0;i<9;i++){
@@ -157,12 +171,12 @@ const compose = /* glsl */ `
         vec2 sampleUv=uv+size*disk+motion*(stepNo-.5);
         float other=viewDistance(texture2D(sceneZ,sampleUv).r);
         float cap=smoothstep(.43,.88,other/max(min(z,24.),.01));
-        color+=min(vec3(12.),texture2D(source,sampleUv).rgb)*cap;
+        color+=min(vec3(12.),sceneColor(sampleUv))*cap;
         total+=cap;
       }
       blade=mat2(-.73737,.67549,-.67549,-.73737)*blade;
     }
-    return color/total*max(.42,1.-ao*.249);
+    return color/total*max(.42,1.-ao*.249*aoFade);
   }
 
   float noise(vec2 p){return fract(52.982*fract(dot(p,vec2(.06711056,.00583715))));}
@@ -214,10 +228,10 @@ const compose = /* glsl */ `
       uv+=drop.xy;
     }
     vec2 fringe=delta*px*min(3.,r2*5.6)*detail;
-    vec3 c=texture2D(source,uv).rgb;
+    vec3 c=sceneColor(uv);
     vec2 dispersion=vec2(0.);
     if(detail>0.) {
-      dispersion=vec2(texture2D(source,uv+fringe).r,texture2D(source,uv-fringe).b)-c.rb;
+      dispersion=vec2(sceneColor(uv+fringe).r,sceneColor(uv-fringe).b)-c.rb;
     }
     if(focus>0.){
       c=photography(uv,c);

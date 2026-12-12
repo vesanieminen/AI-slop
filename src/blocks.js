@@ -75,8 +75,12 @@ function faces(vertices, selected) {
   return new T.BufferAttribute(indices, 1)
 }
 
+// The GPU only ever receives positions relative to a section's centre.
+// Three combines the section translation and the camera in double precision
+// before uploading modelViewMatrix, even hundreds of kilometres into a flight.
 class Builder {
-  constructor(coarse = false) {
+  constructor(index, coarse = false) {
+    this.originZ = -(index + 0.5) * length
     this.coarse = coarse
     this.bounds = new T.Box3()
     this.data = new Float32Array(coarse ? 65536 : 131072)
@@ -85,16 +89,17 @@ class Builder {
   vertex(p, u, v, mat, tint) {
     const dest = this.data,
       i = this.count
+    const z = p[2] - this.originZ
     const { min, max } = this.bounds
     min.x = Math.min(min.x, p[0])
     min.y = Math.min(min.y, p[1])
-    min.z = Math.min(min.z, p[2])
+    min.z = Math.min(min.z, z)
     max.x = Math.max(max.x, p[0])
     max.y = Math.max(max.y, p[1])
-    max.z = Math.max(max.z, p[2])
+    max.z = Math.max(max.z, z)
     dest[i] = p[0]
     dest[i + 1] = p[1]
-    dest[i + 2] = p[2]
+    dest[i + 2] = z
     dest[i + 3] = u
     dest[i + 4] = v
     dest[i + 5] = mat
@@ -197,10 +202,27 @@ class Builder {
     ]) {
       geo.setAttribute(name, new T.InterleavedBufferAttribute(vertices, size, offset))
     }
+    // Each face owns four vertices. One fixed normal per quad keeps its
+    // reflections and panel mapping stable, including across the diagonal.
+    const normals = new Int16Array(vertices.count * 3)
+    const { array, stride } = vertices
+    const a = new T.Vector3(),
+      b = new T.Vector3(),
+      temp = new T.Vector3()
+    for (let i = 0; i < vertices.count; i += 4) {
+      a.fromArray(array, (i + 2) * stride).sub(temp.fromArray(array, i * stride))
+      b.fromArray(array, (i + 3) * stride).sub(temp.fromArray(array, (i + 1) * stride))
+      // Pack once per face, then copy to each of its four corners.
+      a.cross(b).normalize().multiplyScalar(32767).round()
+      for (let j = i; j < i + 4; j++) a.toArray(normals, j * 3)
+    }
+    geo.setAttribute('normal', new T.BufferAttribute(normals, 3, true))
     geo.setIndex(faces(vertices.count))
     geo.boundingBox = this.bounds
     geo.boundingSphere = this.bounds.getBoundingSphere(new T.Sphere())
-    return new T.Mesh(geo, material)
+    const mesh = new T.Mesh(geo, material)
+    mesh.position.z = this.originZ
+    return mesh
   }
 }
 
@@ -275,7 +297,7 @@ function tower(g, r, ctx, col, side, s, i) {
   }
   // Cornice, setbacks and a mix of planted technical equipment and aerials.
   g.extrude(ring(1.027), h - 4.1, 4.2, surface.trim, gray)
-  if (r() < 0.59) g.extrude(ring(1.03), h - 4.5, 0.75, surface.lamp, accent, surface.trim)
+  if (r() < 0.59) g.extrude(ring(1.032), h - 4.5, 0.75, surface.lamp, accent, surface.trim)
   let roof = h
   if (r() < 0.55 && h + 20 < road.plan.ceiling(x, s)) {
     const set = 8 + r() * 55
@@ -349,7 +371,7 @@ function tower(g, r, ctx, col, side, s, i) {
         const y = (h * f) / floors
         g.extrude(ring(1.06), y, 2.7, surface.trim, gray)
         if (f % 2 === 0 && mat === 1)
-          g.extrude(ring(1.061), y + 1.85, 0.35, surface.lamp, accent, surface.trim)
+          g.extrude(ring(1.065), y + 1.85, 0.35, surface.lamp, accent, surface.trim)
       }
     }
     if (h > 72) {
@@ -461,7 +483,7 @@ function expressway(g, r, ctx, start) {
         }
         // Open tunnel portals conceal the ends of the rolling stock.
         const terminal = x + side * 96
-        g.box(terminal, y + 6, z, 43, 4, 16, 8, gray)
+        g.box(terminal, y + 6, z, 43, 4, 16.4, 8, gray)
         for (const dir of [-1, 1]) g.box(terminal, y, z + dir * 6.66, 43, 6, 2.74, 4, gray)
         g.box(terminal, y + 5.4, z, 44, 0.68, 15, 5, colors.gold)
         g.box(terminal, y + 10, z, 45, 1.17, 17)
@@ -502,7 +524,7 @@ function expressway(g, r, ctx, start) {
 // Lower-density perimeter beyond the first thirteen blocks on either bank.
 // It stays in the same world coordinates when rotating all the way around.
 export function outskirts(index, ctx) {
-  const g = new Builder(true)
+  const g = new Builder(index, true)
   const r = random(ctx.seed + Math.imul(index, 71083))
   for (let row = 0; row < 2; row++)
     for (const side of [-1, 1])
@@ -525,8 +547,8 @@ const noDetail = { quad() {}, box() {}, extrude() {}, light() {}, vents: [] }
 // The same generator handles initial scene construction and incremental
 // preparation while flying. Every source of randomness is local to the job.
 export function* buildSection(index, ctx, coarse = false) {
-  const g = new Builder(coarse)
-  g.fine = coarse ? noDetail : new Builder()
+  const g = new Builder(index, coarse)
+  g.fine = coarse ? noDetail : new Builder(index)
   const start = index * length
   const rand = random((index + 200) * 37519 + ctx.seed)
   for (let row = 0; row < 4; row++) {
@@ -556,6 +578,7 @@ export function* buildSection(index, ctx, coarse = false) {
   const mesh = g.build(ctx.material)
   yield
   const details = g.fine.build(ctx.material)
+  details.position.z = 0 // Inherit the same section origin from the parent.
   mesh.add(details)
   let proxy
   if (ctx.capture) {

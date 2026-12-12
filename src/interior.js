@@ -45,7 +45,7 @@ export const interiors = /* glsl */ `
     vec2 uv=.5+.5*hit/(1.+reach*.89);
     float id=floor(fract(seed*29.18)*16.);
     vec2 tile=vec2(mod(id,4.),3.-floor(id*.25));
-    float lod=clamp(log2(1.+footprint*137.),0.,3.7);
+    float lod=clamp(log2(1.+footprint*137.),0.,5.4);
     float inset=.012+exp2(lod)*.002;
     vec3 inside=textureLod(interiorMap,(tile+clamp(uv,inset,1.-inset))*.25,lod).rgb;
     // The ceiling and side returns catch less bounced light near the pane.
@@ -62,7 +62,9 @@ export const interiors = /* glsl */ `
     inside*=1.-blind*(.13+.47*slats*(1.-smoothstep(.035,.12,footprint)));
     float frame=max(abs(local.x),abs(local.y));
     float rail=abs(fract(local.x*1.5+.5)-.5);
-    float bars=smoothstep(.013,.029,rail)*(1.-smoothstep(.96,.995,frame));
+    float blur=clamp(footprint*.43,.008,.26);
+    float bars=mix(smoothstep(.021-blur,.021+blur,rail),.958,smoothstep(.025,.19,blur));
+    bars*=1.-smoothstep(.977-blur,.977+blur,frame)*min(1.,.027/blur);
     vec3 rim=vec3(.051,.077,.113)*(.61+smoothstep(.01,.025,rail)*.52);
     return mix(rim,inside,bars);
   }

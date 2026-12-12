@@ -39,8 +39,8 @@ function apartments(g, site, district) {
     if (bottom < 6) break
     const width = Math.max(26.7, Math.floor(w * 0.079) * 8.9)
     const depth = Math.floor((d - 13) / 8.9) * 8.9
-    front(g, x, bottom, face + 0.08, width, 15, 26)
-    lateral(g, near - side * 0.08, bottom, z - 3, depth, 15, side, 26)
+    front(g, x, bottom, face + 0.24, width, 15, 26)
+    lateral(g, near - side * 0.24, bottom, z - 3, depth, 15, side, 26)
     for (const dy of [-1.4, 15]) {
       g.box(x, bottom + dy, z, w + 2.7, 1.4, d + 2.4, 4, gunmetal)
       if (i % 2 === 1 && dy > 0) accent(g, x, bottom + dy - 0.19, z, w + 2.41, d + 2.23, energy, 0.21)
@@ -57,7 +57,7 @@ function apartments(g, site, district) {
     g.box(px, h * 0.33, face + 1.55, 0.29, h * 0.52, 0.24, 5, energy)
     aerial(g, px, h + 6, face, 29 + dir * 6)
   }
-  g.box(x, h, z, w + 3, 4, d + 3, 4, black)
+  g.box(x, h, z, w + 3, 4, d + 3.5, 4, black)
   g.beam(x - side * w * 0.36, h + 4, z + 12, side, energy)
   g.box(x, h + 4, z, 18, 13, 22, 1, glass)
   aerial(g, x, h + 17, z, 39)
@@ -108,12 +108,16 @@ function spire(g, x, h, z, w, d, district, key, monument = false) {
     const k = 1 - (i * 0.71) / steps,
       y = top + height * i
     const footprint = angled(x, z, w * k, d * k, 0.29)
-    g.extrude(footprint, y - 2, height + 2, mat, color, 7, 0.895)
-    g.extrude(footprint, y, 1.6, 4, metal)
-    g.extrude(footprint, y - 0.8, 0.84, 5, tone, 4)
+    g.extrude(footprint, y - 0.5, height + 0.5, mat, color, 7, 0.895)
+    // Step the trim and the light out past the shaft at every setback.
+    // The first illuminated band used to share the wall's exact plane.
+    const trim = angled(x, z, w * k + 0.48, d * k + 0.48, 0.29)
+    const band = angled(x, z, w * k + 0.96, d * k + 0.96, 0.29)
+    g.extrude(trim, y, 1.6, 4, metal)
+    g.extrude(band, y - 0.8, 0.84, 5, tone, 4)
     for (const dir of [-1, 1]) {
       g.box(x + dir * w * k * 0.29, y, z + d * k * 0.477, w * 0.041, height, d * 0.08, 4, metal, 0.59)
-      g.box(x + dir * w * k * 0.29, y, z + d * k * 0.52, 0.79, height, 0.29, 5, tone)
+      g.box(x + dir * w * k * 0.29, y, z + d * k * 0.52, 0.79, height - 0.21, 0.29, 5, tone)
     }
   }
   for (const dir of [-1, 1]) {
@@ -192,7 +196,7 @@ function horizonBuilding(g, site, district) {
     g.box(x, base - 0.87, z, w + 1, 0.91, d + 1, 5, tone)
   } else if (shape > 0.88) {
     for (const i of [-1, 1])
-      g.box(x + i * 0.247 * w, base * 0.22, z + d * 0.5, 1.17, base * 0.78, 0.61, 5, tone)
+      g.box(x + i * 0.247 * w, base * 0.22, z + d * 0.5, 1.17, base * 0.78 + 0.18, 0.61, 5, tone)
   }
   if (h > 185) {
     const mast = 11 + 31 * r()
