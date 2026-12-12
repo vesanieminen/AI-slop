@@ -1,4 +1,6 @@
-import { colors } from './world.js'
+import { colors, random } from './world.js'
+import { aerial, bronze, truss, ellipse } from './ornament.js'
+import { tree, vines } from './botany.js'
 const metal = 4,
   lit = 5,
   office = 2,
@@ -155,7 +157,7 @@ function shrine(g, x, y, z) {
   }
 }
 
-function arc(g, x, y, z) {
+function arc(g, x, y, z, street) {
   // A pair of concentric sun gates carried by stepped bronze buttresses.
   function ring(a, b, offset, depth, mat, color) {
     const points = Array.from({ length: 65 }, (_, i) => {
@@ -182,6 +184,71 @@ function arc(g, x, y, z) {
   ring(46.5, 47.7, 0, 10, lit, [0.94, 0.73, 0.36])
   ring(55, 56.2, 0, 10, lit, gold)
   ring(43, 43.48, -1, 0.52, lit, gold)
+  // The illuminated oculus is set into a stepped tower, its service floor
+  // and curved outer ribs carrying the entire assembly down to street level.
+  const metalwork = [0.57, 0.344, 0.14],
+    glass = [1.29, 1.04, 0.83]
+  const foot = y - 49
+  const underpass = street + 21
+  g.box(x, underpass, z, 95, foot - underpass, 29, 30, glass)
+  for (const s of [-1, 1]) {
+    g.box(x + s * 37, 0, z, 21, underpass, 29, 30, glass)
+    g.box(x + s * 26, 0, z, 0.62, underpass, 28, 5, gold)
+    for (let i = 0; i < 5; i++) {
+      const off = 12 + i * 8.15
+      const top = y - Math.sqrt(Math.max(0, 51 * 51 - off * off))
+      g.box(x + s * off, underpass, z, 7.92, top - underpass, 29.3, 30, glass)
+      g.box(x + s * (off - 3), underpass, z + 15, 1.47, top - underpass, 1.2, metal, bronze)
+      g.box(x + s * (off - 3), underpass, z + 15.79, 0.31, top - underpass, 0.32, lit, [0.8, 0.47, 0.121])
+    }
+    const side = x + s * 64
+    g.box(side, 0, z, 15, y + 9, 29, 30, glass, 0.92)
+    g.box(side, y + 9, z, 13, 22, 25, 30, glass, 0.36)
+    aerial(g, side, y + 31, z, 31)
+    for (let k = 0; k < 4; k++) {
+      const path = (u) => [
+        side + s * (21 - 21 * Math.cos(Math.PI * u) + k * 3.4),
+        foot * 0.64 - u * Math.min(61, foot * 0.42),
+        z + 8.5 + k * 1.1,
+      ]
+      const startPoint = path(0),
+        endPoint = path(1)
+      const size = 6.9 - k * 0.83
+      const column = foot - startPoint[1] + 4.8 + 3.3 * k
+      g.box(startPoint[0], startPoint[1], startPoint[2], size, column + 68, size, metal, metalwork)
+      g.box(endPoint[0], 0, endPoint[2], size, endPoint[1], size, metal, metalwork)
+      for (let j = 0; j < 20; j++) {
+        const a = path(j / 20),
+          b = path((j + 1) / 20)
+        truss(g, a, b, size, metalwork)
+        if (k % 2 === 0)
+          truss(g, [a[0], a[1], a[2] + size * 0.505], [b[0], b[1], b[2] + size * 0.505], 0.65, gold, 5)
+      }
+    }
+    const cx = x + s * 77
+    const deckY = Math.max(37, foot - 111)
+    g.box(cx, 0, z, 42, deckY, 26, 30, glass)
+    const deck = ellipse(cx, z + 16, 57, 38, 16)
+    g.extrude(deck, deckY - 3, 8, metal, bronze, 7, 1.13)
+    g.extrude(ellipse(cx, z + 16, 65, 43, 16), deckY + 5, 1.24, lit, gold)
+    const r = random(3422 + s)
+    if (!g.coarse)
+      for (let i = 0; i < 8; i++) {
+        tree(g.fine, cx + i * 6 - 21, deckY + 6, z + 26, 7 + 7 * r(), r, i % 3 === 0)
+        vines(g.fine, cx + 6 * i - 21, deckY + 7, z + 35, 0, 9 + r() * 12, r)
+      }
+  }
+  g.box(x, underpass, z + 11, 16, foot - underpass + 3, 17, 30, glass, 0.89)
+  for (let i = -3; i <= 3; i++) {
+    const shaft = 81 - 19 * Math.abs(i)
+    const base = y + 48 + Math.abs(i) * 0.83
+    const px = x + i * 3.57
+    g.box(px, base, z, 4.7, shaft, 15, metal, bronze, 0.33)
+    g.box(px, base, z + 6.84, 1.48, shaft * 0.62, 1.6, metal, black, 0.34)
+    g.box(px, base + 0.5, z + 8.1, 0.42, shaft * 0.61, 0.32, lit, gold, 0.3)
+    g.box(px, underpass, z + 20, 0.74, foot - underpass + 2, 0.63, lit, gold)
+  }
+  aerial(g, x, y + 129, z, 21, 0.89)
   // Split bronze service panels around the central optical ring.
   for (let k = 0; k < 48; k++) {
     const a = (k * Math.PI) / 24
@@ -400,7 +467,7 @@ export function landmarks(g, { district, road, seed }, index, start) {
     y = road.height(s),
     z = -s
   if (district === 2) shrine(g, x, y, z)
-  if (district === 3) arc(g, x, y, z)
+  if (district === 3) arc(g, x, y, z, road.y(s))
   if (district === 0) transit(g, road, s, side)
 }
 

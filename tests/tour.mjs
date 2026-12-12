@@ -4,7 +4,12 @@ import { gunzipSync } from 'node:zlib'
 import { chromium } from 'playwright'
 import { preview } from 'vite'
 import { avenue, block } from '../src/blocks.js'
-import { MeshBasicMaterial } from 'three'
+import { MeshBasicMaterial, Scene } from 'three'
+import { cityStream } from '../src/streaming.js'
+import { ranges } from '../src/world.js'
+import { steam } from '../src/fittings.js'
+import { model } from '../src/vehicles.js'
+import { spirit } from '../src/spirits.js'
 
 // Check the indexed geometry, material slots and occlusion bake before
 // launching a browser. Corrupt indices can render without a JS exception.
@@ -37,6 +42,26 @@ assert.ok(hero.shadow.size > 150)
 console.log('Kestrel geometry, materials and baked lighting passed.')
 
 // Verify that the streamed road is traversable and identical for shared links.
+for (const name of ['liner', 'ship', 'commuter']) {
+  const geo = model(name)
+  assert.ok(geo.attributes.position.count > 1000)
+  assert.ok(geo.index.array.every((i) => i < geo.attributes.position.count))
+  for (const a of Object.values(geo.attributes)) assert.ok(a.array.every(Number.isFinite), name)
+}
+for (const id of [1, 2, 3]) {
+  const projection = spirit(id)
+  projection.tick(0.1)
+  const pose = projection.quaternion.clone()
+  projection.tick(1.7)
+  assert.ok(projection.quaternion.angleTo(pose) > 0.01)
+  assert.ok(projection.geometry.attributes.position.count > 3000)
+  for (const a of Object.values(projection.geometry.attributes)) assert.ok(a.array.every(Number.isFinite))
+  projection.traverse((obj) => {
+    obj.geometry?.dispose()
+    obj.material?.dispose()
+  })
+}
+
 const road = avenue(124828, 0)
 const ctx = { district: 0, seed: 124828, road, material: new MeshBasicMaterial() }
 const generate = () => block(8, ctx).mesh.geometry.attributes.position.data.array
@@ -45,12 +70,76 @@ assert.deepEqual(first, generate())
 assert.ok(first.every(Number.isFinite))
 for (let s = 0; s < 100000; s += 5) assert.ok(road.height(s) > road.y(s) + 22)
 
+// Cross a district boundary after preparing geometry a frame at a time.
+// Change the draw distance on both sides of the crossing and check that
+// the streamed result is identical to a fresh load at the same position.
+{
+  const scene = new Scene()
+  const stream = cityStream(
+    scene,
+    { ...ctx, capture: ctx.material, distant: ctx.material },
+    null,
+    ctx.material,
+  )
+  stream.update(0, 0, 0)
+  const initial = scene.children.length
+  for (let i = 1; i <= 640; i++) stream.update(i * 0.5, i < 35 ? 0 : 2, 1 / 64)
+  assert.ok(scene.children.length > initial)
+  assert.equal(stream.blocks.size, 7)
+  const approach = stream.blocks.get(4)
+  const fresh = block(4, { ...ctx, capture: ctx.material })
+  for (const key of ['mesh', 'details', 'proxy']) {
+    const geo = approach[key].geometry
+    assert.deepEqual(geo.attributes.position.data.array, fresh[key].geometry.attributes.position.data.array)
+    assert.deepEqual(geo.index.array, fresh[key].geometry.index.array)
+    assert.ok(geo.index.array.every((v) => v < geo.attributes.position.count))
+    fresh[key].geometry.dispose()
+  }
+  stream.update(648, 0, 0)
+  assert.equal(scene.children.length, initial)
+  assert.equal(stream.blocks.size, 7)
+  assert.ok(stream.blocks.has(5))
+  scene.traverse((obj) => obj.geometry?.dispose())
+}
+
+// Both the long-range mesh and the full-detail blocks must carry the
+// planned city through to the player. Keep the key buildings on every seed.
+assert.ok(ranges.every((v, i) => !i || v > ranges[i - 1]))
+assert.ok(ranges[3] > 5000)
+for (const [district, expected] of [
+  ['katakana', 'screen', 'citadel'],
+  ['quay', 'lattice', 'terminal'],
+  ['pagoda', 'ward', 'annex'],
+  ['dome', 'garden'],
+].entries()) {
+  const path = avenue(ctx.seed, district)
+  assert.ok(path.plan.sites.length >= 100)
+  const principal = (route) => route.plan.sites.filter((site) => site.kind !== 'horizon')
+  assert.deepEqual(principal(path), principal(avenue(918192, district)))
+  for (const kind of expected) assert.ok(path.plan.sites.some((s) => s.kind === kind))
+  const cladding = new Set()
+  for (const id of path.plan.sections.keys()) {
+    const far = block(id, { ...ctx, road: path, district, distant: ctx.material }, true)
+    const pos = far.geometry.attributes.position
+    assert.ok(pos.data.array.every(Number.isFinite))
+    const types = far.geometry.attributes.kind
+    for (let i = 0; i < types.count; i += 4) cladding.add(types.getX(i))
+    far.geometry.dispose()
+  }
+  assert.ok(cladding.has(26), 'missing interior windows')
+  assert.ok(cladding.has(27 + district), 'missing district cladding')
+}
+
 // Towers, roofs and gates must leave space for the banked craft and its
 // side-to-side drift. Sample the swept route against each quad's bounds.
 for (const district of [0, 1, 2, 3]) {
   const path = avenue(ctx.seed, district)
-  for (const id of [0, 1, 3, 6]) {
-    const { mesh, details } = block(id, { ...ctx, road: path, district })
+  for (const id of [-1, 0, 1, 2, 3, 4, 5, 6, 7, 9, 15, 27, 42, 63, 106]) {
+    const { mesh, details, vents, lamps } = block(id, { ...ctx, road: path, district })
+    const plume = steam(vents, ctx.material)
+    assert.ok(plume.geometry.attributes.tint.array.every(Number.isFinite))
+    plume.geometry.dispose()
+    assert.ok(lamps.every(([p, size, color]) => [...p, size, ...color].every(Number.isFinite)))
     for (const obj of [mesh, details]) {
       const pos = obj.geometry.attributes.position
       assert.ok(pos.data.array.every(Number.isFinite))
@@ -90,7 +179,7 @@ for (let index = 0; index < 40; index++) {
   const surface = mesh.geometry.attributes.kind
   for (let i = 0; i < surface.count; i += 4) {
     const type = surface.getX(i)
-    if (type >= 10) ads++
+    if (type >= 10 && type < 26) ads++
     if (type === 10 || type === 11) vaadin++
   }
   mesh.traverse((obj) => obj.geometry.dispose())
@@ -143,6 +232,7 @@ try {
   await page.click('#settings')
   await page.selectOption('#weather', 'storm')
   await page.selectOption('#quality', 'low')
+  assert.ok(await page.locator('#range-note').isHidden())
   await page.fill('#ambient', '44')
   await page.fill('#bloom', '135')
   assert.equal(await page.inputValue('#bloom'), '135')
@@ -180,7 +270,18 @@ try {
   assert.ok(image.length > 3000, 'Expected city details in the center of the flight view')
   await page.keyboard.press('Space')
   await page.waitForSelector('#pause[aria-label="Resume flight"]')
-  assert.ok(resources.has('kestrel.bin') && resources.has('courier.bin') && resources.has('spectres.webp'))
+  assert.equal(await page.textContent('#range-note span'), '1.35 km')
+  for (const asset of [
+    'kestrel.bin',
+    'courier.bin',
+    'spectres.webp',
+    'cladding.webp',
+    'interiors.webp',
+    'ward.ttf',
+    'port.webp',
+  ]) {
+    assert.ok(resources.has(asset), 'missing asset ' + asset)
+  }
   assert.ok(await page.isVisible('#angle'))
   await page.click('#angle')
   assert.match(page.url(), /view=forward/)
@@ -215,6 +316,7 @@ try {
   await scene(shared, 'flight')
   assert.equal(await shared.textContent('#label'), 'Route 124828')
   assert.equal(await shared.textContent('h1'), 'Echo Harbor')
+  assert.equal(await shared.textContent('#range-note span'), '3.56 km')
   await shared.keyboard.press('Space')
   await shared.waitForSelector('#pause[aria-label="Resume flight"]')
   await checkWebGL(shared)

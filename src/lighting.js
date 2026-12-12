@@ -1,31 +1,116 @@
 import * as T from 'three'
+import { weather } from './atmosphere.js'
+import { interiors } from './interior.js'
 import { sunlight } from './sun.js'
 import { radiometry, brdf } from './optics.js'
 
 const air =
   radiometry +
   brdf +
+  weather +
   /* glsl */ `
-  uniform sampler2D horizon;
+  uniform sampler2D horizon,satellite;
+  uniform float district;
+  uniform vec3 lightAxis;
   uniform vec3 haze;
-  uniform float t,flash,day,night;
+  uniform float t,flash,day,night,sight,wet;
   vec3 sky(vec3 d) {
     float heading=atan(d.x,-d.z);
     float longitude=heading*.307+.5+sign(heading)*.03552*smoothstep(1.7,PI,abs(heading));
-    vec2 p=vec2(longitude,asin(clamp(d.y,-.999,.999))*.79+.246);
-    vec3 base=textureLod(horizon,vec2(p.x,clamp(p.y,.001,.999)),.45).rgb;
+    // Only the cloud field is in the skydome. All silhouettes below it
+    // are physical buildings in the city, even on a long telephoto shot.
+    vec2 p=vec2(longitude,asin(clamp(d.y,-.999,.999))*.651+.411);
+    vec3 base=textureLod(horizon,vec2(p.x,clamp(p.y,.409,.999)),.45).rgb;
     base=mix(base,vec3(.043,.079,.153),smoothstep(.65,.94,d.y));
     float l=dot(base,vec3(.23,.66,.11));
     vec3 moonlight=vec3(.08,.38,.63)*l+vec3(.02,.04,.06);
     base=mix(base,moonlight,night);
     base=mix(base,vec3(1.,.51,.19)*l+vec3(.28,.11,.08),day*.86);
-    base+=vec3(.3,.18,.04)*day*pow(max(0.,dot(d,normalize(vec3(-.2,.23,-1.)))),12.);
-    base=mix(haze,base,smoothstep(.002,.18,p.y));
+    if(district==2.)base=mix(base,vec3(.39,.17,.56)*l+vec3(.125,.036,.16),.49*(1.-day));
+
+    vec3 sunTint=mix(vec3(.69,.75,.98),vec3(1.,.51,.21),day);
+    if(d.y>-.11){
+      vec2 uv=vec2(heading,d.y);
+      base=highAir(uv,base,sunTint,t,flash,-.42+.69*fract(eventId*.721),wet);
+      base+=night*specks(uv,t)*smoothstep(.097,.36,d.y);
+      float sun=length(d-lightAxis);
+      if(day>.1){
+        float disc=1.-smoothstep(.015,.021,sun);
+        base+=vec3(1.,.53,.14)*day*(exp(-sun*4.2)*.49+exp(-sun*19.)*.56+disc*2.);
+      }
+      if(district==1.&&d.z<-.43){
+        vec2 delta=d.xy/(-d.z)-vec2(-.237,.283);
+        vec2 q=delta/.086;
+        vec2 src=(vec2(630.,941.-97.)+q*94.)/vec2(1672.,941.);
+        float r=length(q);
+        vec3 moon=textureLod(satellite,clamp(src,0.,1.),.29).rgb;
+        float veil=textureLod(vapor,delta*1.41-.017*t,0.).x;
+        float cover=(1.-smoothstep(.5,.93,veil)*.37)*night;
+        base+=vec3(.09,.4,.59)*exp(-r*r*.32)*cover;
+        base=mix(base,moon*1.18,(1.-smoothstep(.968,1.008,r))*cover);
+      }
+    }
+    base=mix(haze,base,smoothstep(-.17,.145,d.y));
     return base+vec3(.55,.72,1.)*flash;
+  }
+  // Integrate an inverse-quadratic density profile between the lens and
+  // the first opaque surface. Sample the cloud texture at the median of
+  // the optical depth, keeping each bank stationary as the eye moves.
+  vec3 inversion(vec3 col,vec3 p,vec3 d,float distance){
+    bool sea=district==3.;
+    float level=sea?176.:(district==1.?43.:(district==0.?125.:162.));
+    float height=sea?35.:(district==1.?14.:22.);
+    vec2 h=(vec2(cameraPosition.y,p.y)-level)/height;
+    if(min(abs(h.x),abs(h.y))>5.&&h.x*h.y>0.)return col;
+    vec2 theta=atan(h);
+    float dy=h.y-h.x;
+    float avg=abs(dy)<.03?1./(1.+h.x*h.x):(theta.y-theta.x)/dy;
+    float center=abs(dy)<.03?.5:clamp((tan((theta.y+theta.x)*.5)-h.x)/dy,0.,1.);
+    vec3 loc=mix(cameraPosition,p,center);
+    vec2 uv=loc.xz*.0023;
+    float wind=t*.0036;
+    vec2 clouds=textureLod(vapor,uv-vec2(wind,wind*.28),.53).rg;
+    float noise=textureLod(vapor,uv*3.23-wind*vec2(4.,.96)+.147*clouds,.21).r;
+    float detail=textureLod(vapor,uv*8.74-wind*vec2(9.,2.)+.213*noise,.46).r;
+    float density=clouds.x*.61+noise*.26+detail*.13;
+    float mist=smoothstep(.22,.71,density);
+    float altitude=smoothstep(.02,1.56,min(h.x,h.y));
+    float layerMix=1.-.86*altitude;
+    float mass=min(distance,770.)*avg*(.16+mist*1.04)*layerMix;
+    mass*=1.-smoothstep(4.,5.,min(h.x,h.y));
+    float alpha=(1.-exp(-mass*(sea?.0094:.0043)))*(sea?.83:.79);
+    vec3 silver=vec3(.39,.55,.72)+vec3(.17,-.08,.087)*sin(loc.x*.028);
+    vec3 sunlit=mix(vec3(.46,.29,.247),vec3(.926,.732,.535),.15+.93*density);
+    vec3 color=mix(silver,sunlit,day);
+    color=mix(color,haze,night*.54);
+    color+=vec3(.55,.72,1.)*flash;
+    color*=.87+.28*detail;
+    return mix(col,color,alpha*smoothstep(28.,94.,distance));
+  }
+  vec3 scatter(vec3 col,vec3 p,vec3 d,vec3 sun,float range,float type) {
+    vec3 fog=haze+vec3(.53,.69,.97)*flash;
+    float density=mix(1.,.49,smoothstep(1300.,5300.,sight));
+    float extinction=1.-exp(-range*(.00086+wet*.00027)*density);
+    if(type==9.)extinction*=mix(.32,1.,smoothstep(600.,1150.,range));
+    float mist=exp(-abs(p.y-105.)*.013);
+    extinction+=.252*mist*smoothstep(118.,520.,range);
+    fog+=vec3(.063,.093,.162)*mist;
+    fog+=vec3(.109,.015,.066)*exp(-abs(p.y-154.)*.019);
+    fog+=vec3(.22,.111,.065)*pow(max(0.,dot(d,sun)),12.)*(.52+day);
+    col+=flash*vec3(.3,.52,.73)*(.17+.55*smoothstep(0.,330.,p.y));
+    col=mix(col,fog,min(.98,extinction));
+    #ifndef ECONOMY
+    if(range>28.)col=inversion(col,p,d,range);
+    #else
+    if(district==3.&&range>70.)col=inversion(col,p,d,range);
+    #endif
+    if(range>sight*.64)col=mix(col,sky(d),smoothstep(sight*.64,sight,range));
+    return col;
   }`
+
 export function skyMesh(uniforms) {
   const mesh = new T.Mesh(
-    new T.SphereGeometry(1950, 44, 28),
+    new T.SphereGeometry(6200, 44, 28),
     new T.ShaderMaterial({
       uniforms,
       side: T.BackSide,
@@ -53,6 +138,7 @@ export function cityMaterial(uniforms, capture = false, lite = false) {
     side: T.FrontSide,
     uniforms,
     vertexShader: `
+      uniform float t;
       attribute float kind, phase;
       attribute vec3 tint;
       varying vec3 vPos,light;
@@ -60,16 +146,22 @@ export function cityMaterial(uniforms, capture = false, lite = false) {
       varying float surface,rnd;
       void main() {
         vPos=position;
+        if(kind>46.5){
+          float bend=kind>48.5?1.-uv.y:uv.y;
+          vPos.xz+=bend*vec2(.12,.22)*sin(t*1.6+position.y*.48+phase);
+        }
         st=uv;
         surface=kind;
         rnd=phase;
         light=tint;
-        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(vPos,1.);
       }`,
     fragmentShader:
       air +
       /* glsl */ `
       ${sunlight}
+      ${interiors}
+      uniform sampler2D finishes,placards,leaves;
       uniform sampler2D walls,posters,banners,mirror;
       float sunExposure;
       uniform float reflecting;
@@ -86,7 +178,7 @@ export function cityMaterial(uniforms, capture = false, lite = false) {
         return fract((p3.x+p3.y)*p3.z);
       }
       uniform samplerCube probe;
-      uniform float tier,probeLod,wet;
+      uniform float tier,probeLod;
       uniform vec3 origin,flux[8];
       uniform vec4 sources[8];
 
@@ -154,9 +246,36 @@ export function cityMaterial(uniforms, capture = false, lite = false) {
         vec3 c=mix(vec3(.4,.69,1.),vec3(1.,.559,.225),smoothstep(.16,.76,hash(cell.yx)));
         return c*jamb*power*inside*coverage;
       }
+      // Also used for the curtain walls of the larger landmarks. The main
+      // facade atlas takes over once a window occupies only a few pixels.
+      vec3 apartments(vec3 col, vec3 d,vec3 n,vec2 bay,float range,inout float glass,bool lobby) {
+        vec2 cell=floor(bay)+vec2(0.,floor(vPos.y-st.y+.5));
+        float seed=hash(cell+floor(rnd*119.)+.4);
+        vec2 span=vec2(length(dFdx(bay)),length(dFdy(bay)));
+        float footprint=max(span.x,span.y)*2.;
+        float strength=lobby?1.:smoothstep(.59,.65,seed);
+        if(lobby)col=mix(vec3(.047,.087,.123),vec3(.817,.531,.293),step(.27,seed)*(.45+.44*seed));
+        #ifndef CAPTURE
+        if(strength>.01 && range<510.) {
+          vec2 pos=(fract(bay)-.5)*2.;
+          vec2 ray=vec2(dot(d,vec3(n.z,0.,-n.x)),d.y)/max(.16,-dot(d,n));
+          float activity=(1.-smoothstep(.034,.12,footprint))*(1.-smoothstep(127.,265.,range));
+          vec3 inside=room(pos,ray,seed,footprint,activity,t);
+          inside*=lobby?(.91+.39*seed):(.49+.85*fract(seed*18.31));
+          float edge=max(abs(pos.x),abs(pos.y));
+          float coverage=1.-smoothstep(lobby?.958:.77,lobby?.996:.87,edge);
+          if(!lobby)coverage*=1.-smoothstep(.61,.74,abs(pos.y));
+          float fade=(1.-smoothstep(211.,510.,range))*(1.-smoothstep(.33,.86,footprint));
+          float reveal=fade*strength*coverage;
+          col=mix(col,inside,reveal);
+          glass=mix(glass,.78,reveal);
+        }
+        #endif
+        return col;
+      }
       vec3 facade(float type,vec3 n,vec3 d,float range,float up,float rim,vec3 sun){
         vec2 uv=st*vec2(.030,.0075);
-        vec2 coord=vec2((type+.016+fract(uv.x+rnd)*.968)*.25,fract(uv.y));
+        vec2 coord=vec2((mod(type,4.)+.016+fract(uv.x+rnd)*.968)*.25,fract(uv.y));
         vec2 dx=dFdx(uv)*vec2(.25,1.), dy=dFdy(uv)*vec2(.25,1.);
         vec3 a=textureGrad(walls,coord,dx,dy).rgb;
         float intensity=hottest(a);
@@ -169,6 +288,10 @@ export function cityMaterial(uniforms, capture = false, lite = false) {
         vec3 col=a*tone*(.72+.28*ao);
         col+=a*lamp*(1.22+.42*fract(rnd));
         col+=rooms(d,n,pane,range,glass*(type==2.?1.29:.84));
+        vec2 bay=st/vec2(8.9,5.);
+        if(type!=26.)bay+=vec2(rnd,0.);
+        col=apartments(col,d,n,bay,range,glass,type==26.);
+        if(type==26.)ao=.82;
         #ifndef CAPTURE
         #ifdef ECONOMY
         vec3 r=reflect(d,n);
@@ -218,6 +341,18 @@ export function cityMaterial(uniforms, capture = false, lite = false) {
         float material=.81+.18*patina+stains*.34;
         float lacquer=step(.45,light.r)*(1.-step(.095,light.g));
         vec3 base=light*material*seam;
+        if(type>=27.&&type<=30.){
+          float id=type-27.;
+          vec2 period=id==2.?vec2(24.,20.):(id==3.?vec2(21.,18.):vec2(18.,18.));
+          vec2 unit=st/period;
+          vec2 inset=vec2(mod(id,2.),1.-floor(id*.5))*.5+.005+.49*fract(unit);
+          vec3 skin=textureGrad(finishes,inset,dFdx(unit)*.49,dFdy(unit)*.49).rgb;
+          float relief=smoothstep(.04,.49,hottest(skin));
+          base=skin*(.78+.63*relief)*light*material;
+          stains=relief;
+          if(id>=2.)base+=skin*vec3(.51,.21,.076);
+          if(skin.r>.69 && skin.r>skin.b*1.6)base+=skin*skin.r;
+        }
         if(type==7.)base=base*.66+stains*vec3(.22,.31,.51);
         vec3 diffuse=base*(.38+.14*n.x+.26*max(n.y,0.)+.19*day);
         #if !defined(CAPTURE) && !defined(ECONOMY)
@@ -259,12 +394,35 @@ export function cityMaterial(uniforms, capture = false, lite = false) {
         #endif
         return fallback;
       }
+      // Two offset populations of circular impacts. The leading rim and
+      // following capillary waves perturb the reflection rather than simply
+      // adding pale circles on top of the surface.
+      vec2 impacts(vec2 p,float range){
+        vec2 slope=vec2(0.);
+        #ifndef CAPTURE
+        if(wet>.04&&range<157.) {
+          for(int i=0;i<2;i++){
+            vec2 grid=p*(i==0?1.26:1.75)+float(i)*.428;
+            vec2 cell=floor(grid);
+            float key=hash(cell);
+            float phase=fract(t*(1.17+.54*key)+key*119.);
+            vec2 center=vec2(key,fract(key*111.));
+            vec2 q=fract(grid)-.27-.46*center;
+            float radius=length(q);
+            float band=radius-.282*phase;
+            float wave=sin(band*167.)*exp(-abs(band)*45.);
+            slope+=q/max(radius,.001)*wave*(1.-phase)*step(key,wet);
+          }
+        }
+        #endif
+        return slope*(1.-smoothstep(66.,157.,range));
+      }
       vec3 harbor(vec3 eye,float range){
         vec2 uv=vPos.xz*.011;
         vec2 a=texture2D(wave,uv+vec2(.004,.009)*t).rg-.5;
         vec2 b=texture2D(wave,mat2(1.54,-1.03,1.72,1.475)*uv-vec2(.013,.029)*t).gr-.5;
         vec2 small=texture2D(wave,uv*4.9+vec2(.001,.071)*t).rg-.5;
-        vec2 slope=(a+b*.67+small*.31)*(1.+wet*.82);
+        vec2 slope=(a+b*.67+small*.31)*(1.+wet*.82)+impacts(vPos.xz,range)*.85;
         vec3 n=normalize(vec3(slope.x*.19,1.,slope.y*.22));
         vec3 r=reflect(eye,n);
         float nv=clamp(dot(n,-eye),0.,1.);
@@ -286,7 +444,7 @@ export function cityMaterial(uniforms, capture = false, lite = false) {
         vec3 lamp=mix(vec3(.92,.10,.018),vec3(.35,.76,1.),step(0.,x));
         c+=lamp*stripe*(.11+roughness*.29)*(.64+.36*cos(st.y*.15+x));
         #ifndef CAPTURE
-        vec2 slope=texture2D(wave,st*vec2(.13,.027)).rg-.5;
+        vec2 slope=texture2D(wave,st*vec2(.13,.027)).rg-.5+impacts(st,range);
         float puddle=smoothstep(.22,.62,noise(st*vec2(.35,.086))*.72+wet*.38);
         #ifdef ECONOMY
         vec3 city=haze*haze*.54;
@@ -317,11 +475,11 @@ export function cityMaterial(uniforms, capture = false, lite = false) {
         float type=floor(surface+.5);
         sunExposure=1.;
         #ifndef CAPTURE
-        if(type<10.&&type!=5.&&range<650.)sunExposure=sunVisibility(vPos,n);
+        if((type<10.||type>=26.)&&type!=5.&&range<650.)sunExposure=sunVisibility(vPos,n);
         #endif
-        if(type<4.){
+        if(type<4.||type==26.){
           col=facade(type,n,d,range,up,rim,sun);
-        }else if(type==4.){
+        }else if(type==4.||(type>=27.&&type<=30.)){
           col=cladding(type,n,d,range,sun);
         }else if(type==5.){
           col=light*(1.30+.047*sin(rnd+t));
@@ -339,30 +497,82 @@ export function cityMaterial(uniforms, capture = false, lite = false) {
           col=harbor(d,range);
           #endif
         }else{
-          col=advert(type-10.)*1.25;
+          if(type>=47.){
+            vec4 patchColor=texture2D(leaves,vec2((type-47.+clamp(st.x,.004,.996))/3.,st.y));
+            if(patchColor.a<.32) discard;
+            float transmission=.5+.4*abs(dot(n,sun))+.23*day;
+            col=light*patchColor.rgb*transmission;
+            col+=light*light*patchColor.r*patchColor.r*.27;
+          }else if(type>=31.){
+            float id=type-31.;
+            vec2 tile=vec2(mod(id,4.),3.-floor(id*.25));
+            vec2 uv=clamp(st,.007,.993);
+            vec3 paint=texture2D(placards,(tile+uv)*.25).rgb;
+            float scan=sin(t*1.33+rnd), flicker=.12*step(.977,sin(t*4.3+rnd))*step(.34,sin(t*39.));
+            if(id<8.)col=paint*(1.15+.12*scan-flicker+.18*exp(-abs(fract(.09*t+rnd)-uv.y)*21.));
+            else col=paint*vec3(.69,.78,.85)*(.72+.27*day+.24*uv.y);
+          }else col=advert(type-10.)*1.25;
         }
         #ifndef CAPTURE
         // Preserve the emission of lights and ads when a wall moves into shade.
-        if(type<9.&&type!=5.&&sunTexel>0.){
+        if((type<9.||(type>=27.&&type<31.))&&type!=5.&&sunTexel>0.){
           float lit=max(0.,dot(n,sun));
           float diffuse=(.56+.44*day)*(1.-night*.86)*(1.-smoothstep(320.,610.,range));
           col*=1.-(1.-sunExposure)*diffuse*(.14+.16*lit);
           col+=vec3(.143,.069,.038)*lit*sunExposure*diffuse;
         }
         #endif
-        vec3 fog=haze+vec3(.53,.69,.97)*flash;
-        float extinction=1.-exp(-range*(.00088+wet*.00027));
-        if(type==9.)extinction*=.32;
-        float mist=exp(-abs(vPos.y-105.)*.013);
-        extinction+=.252*mist*smoothstep(118.,520.,range);
-        fog+=vec3(.063,.093,.162)*mist;
-        fog+=vec3(.109,.015,.066)*exp(-abs(vPos.y-154.)*.019);
-        fog+=vec3(.22,.111,.065)*pow(max(0.,dot(d,sun)),12.)*(.52+day);
-        col+=flash*vec3(.3,.52,.73)*(.17+.55*up);
-        col=mix(col,fog,min(.96,extinction));
+        col=scatter(col,vPos,d,sun,range,type);
         if(type==5.)col+=light*.16*(1.-smoothstep(80.,387.,range));
-        if(range>795.)col=mix(col,sky(d),smoothstep(795.,1210.,range));
         gl_FragColor=vec4(radiance(col),1.);
       }`,
+  })
+}
+
+// The far district shares the same addresses, facades and aerial perspective.
+// At sub-window scales a single mip-filtered facade sample is sufficient.
+export function distantMaterial(uniforms) {
+  return new T.ShaderMaterial({
+    uniforms,
+    vertexShader: `
+    attribute float kind,phase;
+    attribute vec3 tint;
+    varying vec3 vPos,light;
+    varying vec2 st;
+    varying float surface,rnd;
+    void main(){
+      vPos=position;light=tint;
+      st=uv;surface=kind;rnd=phase;
+      gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+    }`,
+    fragmentShader:
+      air +
+      /*glsl*/ `
+    varying vec3 vPos,light;
+    varying vec2 st;
+    varying float surface,rnd;
+    uniform sampler2D walls;
+    uniform vec3 sunDirection;
+    void main(){
+      vec3 eye=vPos-cameraPosition;
+      float range=length(eye);
+      vec3 d=eye/range;
+      float type=floor(surface+.5);
+      vec3 n=cross(dFdx(vPos),dFdy(vPos));
+      n*=inversesqrt(max(.00000000001,dot(n,n)));
+      vec3 col=light*.44;
+      if(type<4.||type==26.){
+        vec2 uv=st*vec2(.03,.0075);
+        vec2 coord=vec2((mod(type,4.)+.016+fract(uv.x+rnd)*.968)*.25,fract(uv.y));
+        vec3 a=textureGrad(walls,coord,dFdx(uv)*vec2(.25,1.),dFdy(uv)*vec2(.25,1.)).rgb;
+        float lamp=smoothstep(.15,.43,hottest(a));
+        col=a*light*(.67+.28*n.x+1.23*lamp+.12*day);
+      }else if(type==5.)col=light*1.35;
+      else if(type==6.||type==9.)col=haze*.54;
+      else if(type>=10.)col*=.45;
+      col+=vec3(.143,.069,.038)*max(dot(n,sunDirection),0.)*(day+.28);
+      col=scatter(col,vPos,d,sunDirection,range,type);
+      gl_FragColor=vec4(radiance(col),1.);
+    }`,
   })
 }

@@ -1,14 +1,22 @@
 import * as T from 'three'
-import { districts, clamp, mix, random, Lights, Rain, dispose, texture } from './world.js'
-import { makeSigns, signal } from './signage.js'
+import { searchlights } from './illumination.js'
+import { wildlife } from './wildlife.js'
+import { transitTraffic } from './transit.js'
+import { Rain } from './precipitation.js'
+import { districts, clamp, mix, random, Lights, dispose, texture } from './world.js'
+import { weatherField } from './atmosphere.js'
+import { foliage } from './botany.js'
+import { wayfinding } from './placards.js'
+import { makeSigns, shrineProjection, rooftop } from './signage.js'
 import { geometry, craft } from './kestrel.js'
 import { engineLights, streetTraffic } from './traffic.js'
-import { avenue, block, length } from './blocks.js'
+import { avenue } from './blocks.js'
+import { cityStream } from './streaming.js'
 import { ReflectionProbe, GroundMirror, waveField } from './reflections.js'
 import { cinematic } from './optics.js'
 import { Sunlight } from './sun.js'
-import { cityMaterial, skyMesh } from './lighting.js'
-import { steam, plumeMaterial } from './fittings.js'
+import { cityMaterial, skyMesh, distantMaterial } from './lighting.js'
+import { plumeMaterial } from './fittings.js'
 import { nextGate } from './landmarks.js'
 
 function convoy(scene, road, lights, seed, district, geo, panorama, uniforms) {
@@ -69,29 +77,57 @@ function convoy(scene, road, lights, seed, district, geo, panorama, uniforms) {
 }
 
 export async function flight(district, seed) {
-  const [walls, posters, horizon, banners, panorama, hero, drone, spectres] = await Promise.all([
+  const [
+    walls,
+    posters,
+    horizon,
+    banners,
+    panorama,
+    hero,
+    drone,
+    spectres,
+    interiorMap,
+    finishes,
+    placards,
+    antlers,
+  ] = await Promise.all([
     texture('facades'),
     texture('boards'),
     texture('sky'),
     makeSigns(),
-    texture(districts[district].id),
+    texture(district === 1 ? 'port' : districts[district].id),
     geometry('kestrel'),
     geometry('courier'),
-    texture('spectres'),
+    district === 0 || district === 2 ? texture('spectres') : null,
+    texture('interiors'),
+    texture('cladding'),
+    wayfinding(),
+    district === 2 ? shrineProjection() : null,
   ])
   walls.wrapS = walls.wrapT = T.RepeatWrapping
   horizon.wrapS = T.MirroredRepeatWrapping
-  walls.anisotropy = 1
+  walls.anisotropy = 4
   const scene = new T.Scene(),
-    camera = new T.PerspectiveCamera(63, 1, 0.38, 2300)
+    camera = new T.PerspectiveCamera(63, 1, 0.38, 6800)
   const road = avenue(seed, district)
   const reflection = new GroundMirror()
   const sun = new Sunlight()
+  if (district === 3) sun.uniforms.sunDirection.value.set(0.161, 0.105, -1).normalize()
   const uniforms = {
     ...sun.uniforms,
+    vapor: { value: weatherField() },
+    eventId: { value: 0 },
+    district: { value: district },
+    satellite: { value: district === 1 ? panorama : null },
+    lightAxis: sun.uniforms.sunDirection,
+    interiorMap: { value: interiorMap },
+    leaves: { value: foliage() },
+    finishes: { value: finishes },
+    placards: { value: placards },
     walls: { value: walls },
     posters: { value: posters },
     horizon: { value: horizon },
+    sight: { value: 0 },
     banners: { value: banners },
     haze: { value: new T.Vector3() },
     t: { value: 0 },
@@ -112,13 +148,21 @@ export async function flight(district, seed) {
   }
   const material = cityMaterial(uniforms)
   const economy = cityMaterial(uniforms, false, true)
-  const context = { material, seed, road, district, capture: cityMaterial(uniforms, true) }
+  const context = {
+    material,
+    economy,
+    seed,
+    road,
+    district,
+    capture: cityMaterial(uniforms, true),
+    distant: distantMaterial(uniforms),
+  }
   const sky = skyMesh(uniforms)
   sky.layers.enable(1)
   const post = cinematic(true)
   const vapor = plumeMaterial(uniforms)
-  const lights = new Lights(4200),
-    rain = new Rain()
+  const lights = new Lights(8400),
+    rain = new Rain(district, uniforms)
   lights.layers.enable(2)
   scene.add(lights, rain, sky)
   const move = convoy(scene, road, lights, seed, district, drone, panorama, uniforms)
@@ -138,62 +182,12 @@ export async function flight(district, seed) {
   const probe = new ReflectionProbe()
   uniforms.probe = finish.probe
   uniforms.probeLod = finish.probeLod
-  const blocks = new Map()
-  function updateBlocks(s) {
-    const current = Math.floor(s / length)
-    for (const [id, part] of blocks) {
-      if (id < current - 4 || id > current + 5) {
-        part.mesh.traverse((obj) => obj.geometry.dispose())
-        part.projector?.material.dispose()
-        scene.remove(part.mesh)
-        blocks.delete(id)
-      }
-    }
-    // Four blocks each way cover a full turn of the camera. Prepare the
-    // next block before it enters the visible range.
-    const extra = s % length > length * 0.56 ? 1 : 0
-    for (let id = current - 4; id <= current + 4 + extra; id++) {
-      if (blocks.has(id)) continue
-      const part = block(id, context)
-      if (part.vents.length) {
-        part.steam = steam(part.vents, vapor)
-        part.mesh.add(part.steam)
-      }
-      if (part.signal) {
-        part.projector = signal(part.signal, spectres, uniforms.t)
-        part.mesh.add(part.projector)
-      }
-      scene.add(part.mesh)
-      blocks.set(id, part)
-    }
-  }
-  const facing = new T.Vector3()
-  function setDetail(s, tier) {
-    camera.getWorldDirection(facing)
-    const z = camera.position.z
-    const basis = camera.matrixWorld.elements
-    const spread =
-      (Math.tan(T.MathUtils.degToRad(camera.fov * 0.5)) *
-        (camera.aspect * Math.abs(basis[2]) + Math.abs(basis[6]))) /
-      camera.zoom
-    for (const [id, part] of blocks) {
-      const offset = -(id + 0.5) * length - z
-      const distance = Math.abs(offset) - length * 0.5
-      const inFront = distance < 0 || Math.sign(offset) * facing.z + spread >= 0
-      const visible = inFront && distance < 1200
-      const coarse = distance > [260, 385, 525, 650][tier]
-      part.mesh.material = tier === 0 ? economy : material
-      // Frustum culling the huge per-block sphere alone would draw even
-      // blocks behind the observer. The probe has its own distance budget.
-      part.mesh.layers.mask = visible && !coarse ? 1 : 0
-      part.details.visible = visible && distance < [145, 215, 295, 390][tier]
-      part.details.material = part.mesh.material
-      const reflect = distance < 455
-      part.proxy.layers.mask = 8 | (reflect ? 2 : 0) | (visible && coarse ? 1 : 0)
-      if (part.steam) part.steam.visible = distance < 460 && inFront
-      if (part.projector) part.projector.visible = distance < 520
-    }
-  }
+  const stream = cityStream(scene, context, spectres, vapor)
+  const { blocks } = stream
+  const beacon = antlers ? rooftop(scene, road, antlers) : null
+  const sweep = searchlights(scene, blocks, uniforms)
+  const creatures = wildlife(scene, road, district, uniforms)
+  const transit = transitTraffic(scene, road, blocks, panorama, uniforms, district)
   let elapsed = 0
   function render(renderer, state) {
     const { w, h, t, dt, look, passBy, mode, rainfall, reduced } = state
@@ -201,7 +195,8 @@ export async function flight(district, seed) {
     elapsed += dt
     const s = elapsed * 32
     if (district !== 1 && nextGate(previousPosition + 8) !== nextGate(s + 8)) state.crossing()
-    updateBlocks(s)
+    const tier = state.tier ?? 2
+    uniforms.sight.value = stream.update(s, tier, dt)
     const x = road.x(s),
       y = road.height(s)
     const drift = reduced ? 0 : 5 * Math.sin(elapsed * 0.37)
@@ -209,6 +204,7 @@ export async function flight(district, seed) {
     const night = mode === 1 ? 1 : mode === 2 ? 0.86 : mode !== 0 ? 0 : [0.18, 0.92, 0.35, 0][district]
     uniforms.t.value = t
     uniforms.flash.value = state.flash
+    uniforms.eventId.value = state.eventId ?? 0
     uniforms.day.value = day
     uniforms.night.value = night
     uniforms.haze.value.set(
@@ -219,7 +215,9 @@ export async function flight(district, seed) {
     if (district === 2 && !mode) uniforms.haze.value.set(0.42, 0.24, 0.53)
     camera.position.set(x + drift, y, -s)
     camera.aspect = w / h
-    camera.fov = clamp(65 + 10 * (1.55 - camera.aspect), 53, 77)
+    // Give the tail and fins some breathing room on tall phone displays.
+    const extra = state.firstPerson ? 0 : clamp((0.69 - camera.aspect) * 37, 0, 10)
+    camera.fov = clamp(65 + 10 * (1.55 - camera.aspect) + extra, 53, 86)
     camera.zoom = look.zoom
     camera.updateProjectionMatrix()
     const yaw = Math.atan((road.x(s) - road.x(s + 165)) / 165)
@@ -257,8 +255,14 @@ export async function flight(district, seed) {
       const portrait = clamp(1.38 - camera.aspect, 0, 1)
       const orbit = look.x * Math.PI
       const swing = reduced ? 0 : Math.sin(elapsed * 0.29) * 0.16
-      const heading =
-        mix(yaw, steering, 0.51) + (-0.206 + swing) * (1 - portrait) - orbit - 0.065 * look.hoverX
+      // In portrait, the narrower horizontal field would clip the first
+      // projection. Begin with a three-quarter view and ease back onto the
+      // avenue as the tower slips past the shoulder of the aircraft.
+      const narrow = clamp((0.96 - camera.aspect) * 2.12, 0, 1)
+      const intro = narrow * (1 - T.MathUtils.smoothstep(s, 24, 128))
+      const axis = mix(yaw, steering, 0.51) + (-0.206 + swing) * (1 - portrait)
+      const opening = [-0.219, -0.65, -0.297, -0.354][district]
+      const heading = mix(axis, opening, intro) - orbit - 0.065 * look.hoverX
       const elevation = clamp(0.243 - climb * 0.28 + look.y * 1.18 + 0.04 * look.hoverY, -1.23, 1.48)
       const viewAngle = (camera.fov * Math.PI) / 360
       const diameter = Math.max(
@@ -282,11 +286,14 @@ export async function flight(district, seed) {
         const signal = pulse ? 0.13 + 0.87 * Math.pow(Math.max(0, Math.sin(t * 3.1 + phase)), 4) : 1
         lights.addLight(p, size, tint, signal * k)
       }
-    const tier = state.tier ?? 2
-    setDetail(s, tier)
+    stream.detail(camera, tier, h, t)
     move(s, elapsed, passBy, day, camera, tier)
+    transit(s, t, lights)
+    creatures?.(s, t, tier)
+    sweep(camera, t)
+    beacon?.(t, camera)
     lights.flush(h)
-    rain.update(t, rainfall, bank)
+    rain.update(state, road, s)
     reflectionHull.visible = ship.visible
     reflectionHull.position.copy(ship.position)
     reflectionHull.quaternion.copy(ship.quaternion)
@@ -324,12 +331,19 @@ export async function flight(district, seed) {
       sun.dispose()
       material.dispose()
       economy.dispose()
+      context.distant.dispose()
+      context.capture.dispose()
       vapor.dispose()
       probe.dispose()
       reflection.dispose()
       uniforms.wave.value.dispose()
       post.dispose()
-      if (preserveScene) banners.dispose()
+      if (preserveScene) {
+        banners.dispose()
+        placards.dispose()
+        uniforms.leaves.value.dispose()
+        uniforms.vapor.value.dispose()
+      }
       dispose(scene, preserveScene)
       if (!preserveScene) blocks.clear()
     },

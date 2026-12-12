@@ -2,20 +2,39 @@
 
 [![The Last City at twilight](public/assets/preview.jpg)](https://vesanieminen.github.io/AI-slop/)
 
-[Explore the city](https://vesanieminen.github.io/AI-slop/) · [Fly over Neon Heights](https://vesanieminen.github.io/AI-slop/?district=neon&seed=124828) · [Follow the sun through Solstice](https://vesanieminen.github.io/AI-slop/?district=spire&seed=124828)
+[Explore The Last City](https://vesanieminen.github.io/AI-slop/)
 
 Visit four overlooks, then take an endless flight through the city in the Kestrel. Turn on sound for *Afterimage*, an original electronic score with a changing rhythm section, radio chimes, rain and passing air traffic. Headphones bring out the stereo motion.
+
+## Take a flight
+
+Each link starts a flight on route 124828. The first stretch follows the skyline of the district, then the route winds into the rest of the city.
+
+| [Neon Heights](https://vesanieminen.github.io/AI-slop/?district=neon&seed=124828) | [Echo Harbor](https://vesanieminen.github.io/AI-slop/?district=bay&seed=124828) |
+| --- | --- |
+| [![The Kestrel flying past a portrait and lit workshops in the rain](docs/kestrel.jpg)](https://vesanieminen.github.io/AI-slop/?district=neon&seed=124828) | [![A luminous humpback swimming above the docks in the moonlight](docs/harbor.jpg)](https://vesanieminen.github.io/AI-slop/?district=bay&seed=124828) |
+| **[Sky Shrine](https://vesanieminen.github.io/AI-slop/?district=shrine&seed=124828)** | **[Solstice](https://vesanieminen.github.io/AI-slop/?district=spire&seed=124828)** |
+| [![A floating fox mask, petals, a torii and the five-storey pagoda](docs/shrine.jpg)](https://vesanieminen.github.io/AI-slop/?district=shrine&seed=124828) | [![A golden koi, hanging gardens and the sun framed by a ring](docs/solstice.jpg)](https://vesanieminen.github.io/AI-slop/?district=spire&seed=124828) |
 
 ## Exploring
 
 - Use the arrows to visit Neon Heights, Echo Harbor, Sky Shrine and Solstice. Drag to look, scroll or pinch to zoom, and double-tap to reset the camera.
 - Choose **Start flight** to follow the district's skyway. Drag to orbit the Kestrel. Press **C** or use the camera button to switch between the chase and forward views.
 - Pause the flight to inspect the vehicle from any angle. The bottom controls also let you change speed and roll a new route. **Share** copies a link to the beginning of the same route with the selected district, atmosphere and camera mode.
-- Press **S** for settings. Adjust the music and city sounds, try a thunderstorm, tune lens bloom, reduce motion or save a clean image. **Adaptive** responds to frame time. **Ultra** increases the render and reflection budgets. **Battery saver** reduces resolution and uses simpler lighting.
+- Press **S** for settings. Adjust the music and city sounds, try a thunderstorm, tune lens bloom, reduce motion or save a clean image.
 - Press **H** to hide controls, then click or tap to restore them. **M** toggles audio, **F** toggles fullscreen on supported devices, **R** changes the route and **Esc** returns from flight.
 - WebGL 2 enables 3D flight. A Canvas 2D fallback keeps the four overlooks, sound, rain and zoom available without it.
 
-[![The Kestrel banking over a neon skyway, captured in the browser on route 124828](docs/kestrel.jpg)](https://vesanieminen.github.io/AI-slop/?district=neon&seed=124828)
+## Graphics
+
+**Adaptive** measures how long frames take to render and adjusts resolution, reflection quality, rain density and view distance. Open **Settings** during flight to see the current distance. You can also choose a fixed graphics preset.
+
+| Graphics | View distance |
+| --- | --- |
+| Adaptive | 1.35, 2.25, 3.56 or 5.4 km |
+| Battery saver | 1.35 km |
+| High | 3.56 km |
+| Ultra | 5.4 km |
 
 ## Development
 
@@ -27,7 +46,7 @@ npm run build
 npm test
 ```
 
-The tests inspect both meshes, check seeded city geometry and billboard frequency, and serve the production bundle at the repository subpath for a browser tour. Set `TOUR_URL` to an existing deployment URL with a trailing slash to run the browser checks against that deployment. GitHub Actions builds and tests each push to main, then publishes only `dist/` to GitHub Pages.
+The tests inspect the aircraft and animated projections, check flight clearance, compare streamed and freshly generated buildings, and measure billboard frequency. A browser tour serves the production bundle at the repository subpath and checks controls, share links, graphics recovery and compatibility mode. Set `TOUR_URL` to an existing deployment URL with a trailing slash to run the browser checks against that deployment. GitHub Actions builds and tests each push to main, then publishes only `dist/` to GitHub Pages.
 
 The packed aircraft meshes are checked in. To rebuild them after editing [the model](tools/kestrel.py), use Blender 5.0 in the repository root.
 
@@ -39,14 +58,18 @@ Blender bevels the bodywork and bakes local ambient occlusion with 64 rays per v
 
 ## How it works
 
-The four overlooks combine original matte paintings with projected foreground facades, lights, weather and 3D traffic. Flight runs in a separate Three.js world. Each 320-metre block derives its geometry from a route seed and block number. The renderer recycles the visible stretch as you fly.
+The four overlooks combine original matte paintings with projected facades, moving clouds, lights and 3D traffic. The [district plans](src/plan.js) use building positions and rooflines from those views to place more than 100 sites per district. These guide the 3D reconstruction, with adjustments for the flight path and the space each building needs.
+
+Flight runs in Three.js. The browser builds the next 320-metre stretch across many frames as the Kestrel approaches. Near the camera, windows show furnished rooms, blinds and moving occupants using [interior mapping](src/interior.js). Further away, simpler versions of the same buildings form the skyline. The whale, fox and koi have animated meshes. The human projection keeps the original portrait and animates the light across it.
 
 The vehicle and city use custom metallic-roughness shaders. A rolling cubemap reflects passing towers in the paint and glass. A mirrored camera supplies reflections on water and wet roads. High and Ultra add skyline shadows, light scattering through haze, depth of field and motion blur. The lens pass adds bloom, horizontal streaks and internal reflections before the final display transform.
+
+Rain falls through three nested volumes around the camera. The streaks follow the relative motion of the drops and aircraft, pick up nearby light and disappear behind solid surfaces. Storms add ripples, water on the lens, lightning and thunder.
 
 All sound is synthesized with Web Audio. Assets and fonts are served locally with no analytics, third-party player or ad network.
 
 ## Artwork and credits
 
-The environment paintings, facade atlas, illustrated posters and district holograms were made with OpenAI image generation. Fictional brands fill the city screens. An occasional Java Easter egg uses the [Vaadin](https://vaadin.com/) wordmark. Look for its glowing reindeer over [Sky Shrine](https://vesanieminen.github.io/AI-slop/?district=shrine). The [wordmark](https://brand.vaadin.com/images/vaadin-logo-light.svg), [symbol](https://brand.vaadin.com/images/vaadin-symbol.svg) and [ASCII reindeer](https://brand.vaadin.com/_astro/geeky-reindeer.C7OrV36e_1jAzhr.webp) come from [Vaadin's brand guide](https://brand.vaadin.com/). Vaadin is a trademark of its owner. This is an independent project.
+The environment paintings, facade and interior textures, illustrated posters and hologram artwork were made with OpenAI image generation. Fictional brands fill the city screens. An occasional Java Easter egg uses the [Vaadin](https://vaadin.com/) wordmark. Look to the right about 27 seconds into [Sky Shrine](https://vesanieminen.github.io/AI-slop/?district=shrine&seed=124828) at normal speed to spot the glowing reindeer. The [wordmark](https://brand.vaadin.com/images/vaadin-logo-light.svg), [symbol](https://brand.vaadin.com/images/vaadin-symbol.svg) and [ASCII reindeer](https://brand.vaadin.com/_astro/geeky-reindeer.C7OrV36e_1jAzhr.webp) come from [Vaadin's brand guide](https://brand.vaadin.com/). Vaadin is a trademark of its owner. This is an independent project.
 
-Licenses for Three.js, fflate, Space Grotesk, IBM Plex Mono and Orbitron are in [public/licenses](public/licenses/).
+The signs use a locally served subset of [Noto Sans JP](https://fonts.google.com/noto/specimen/Noto+Sans+JP). Licenses for that font, Space Grotesk, IBM Plex Mono, Orbitron, Three.js and fflate are in [public/licenses](public/licenses/).

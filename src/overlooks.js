@@ -1,6 +1,11 @@
 import * as T from 'three'
+import { weatherField, weather, silhouette } from './atmosphere.js'
+import { interiors } from './interior.js'
+import { spirit } from './spirits.js'
 import { cinematic, radiometry } from './optics.js'
-import { Lights, Rain, colors, districts, random, panel, texture, vertex, clamp, dispose } from './world.js'
+import { portArrival } from './transit.js'
+import { Rain } from './precipitation.js'
+import { Lights, colors, districts, random, panel, texture, vertex, clamp, dispose } from './world.js'
 import { makeSigns, hologram, shrineProjection } from './signage.js'
 import { geometry } from './kestrel.js'
 import { makeRoutes, stream } from './traffic.js'
@@ -364,11 +369,29 @@ const near = 55
 
 const backdrop =
   radiometry +
+  interiors +
+  weather +
   /* glsl */ `
-  uniform sampler2D city;
+  uniform sampler2D city,roofMask;
+  uniform float wet;
   uniform float t,district,mode,flash;
   varying vec2 vUv;
   float noise(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*4375.5);}
+  // Surveyed window openings in the foreground layers. Preserve mullions
+  // in the original plates by keying the interiors to the lit glass.
+  vec3 windowView(vec3 col,vec2 p,vec4 rect,vec2 slopes,float id,vec3 tone) {
+    vec2 pos=(p-rect.xy)/rect.zw;
+    pos.y=1.-(p.y-rect.y-slopes.x*pos.x)/(rect.w+slopes.y*pos.x);
+    if(any(lessThan(pos,vec2(0.)))||any(greaterThan(pos,vec2(1.))))return col;
+    vec2 local=pos*2.-1.;
+    vec2 ray=vec2(.31-cameraPosition.x*.26,cameraPosition.y*-.16);
+    float seed=(id+.49)/16./29.18;
+    vec3 life=room(local,ray,seed,.018,1.,t);
+    vec3 inside=tone*life;
+    float frame=max(abs(local.x),abs(local.y));
+    float mask=smoothstep(.04,.177,hottest(col))*(1.-smoothstep(.85,1.,frame));
+    return mix(col,inside+col*.31,mask*.71);
+  }
   void main(){
     vec2 p=vec2(vUv.x,1.-vUv.y)*vec2(1672.,941.);
     vec3 col=texture2D(city,vUv).rgb;
@@ -377,12 +400,24 @@ const backdrop =
     float a=sin(t*1.6+noise(floor(p*.45))*150.);
     col*=1.+.047*a*lights*smoothstep(.43,.58,p.y/941.);
     if(district==0.){
+      if(p.x<130.){
+        col=windowView(col,p,vec4(-7.,238.,114.,72.),vec2(20.,-13.),4.,vec3(.75,.91,1.));
+        col=windowView(col,p,vec4(-4.,387.,109.,61.),vec2(-1.,-5.),2.,vec3(1.,.79,.65));
+        col=windowView(col,p,vec4(-6.,450.,110.,58.),vec2(-5.,-7.),6.,vec3(1.,.77,.67));
+        col=windowView(col,p,vec4(-8.,764.,127.,56.),vec2(-49.,5.),13.,vec3(.88,.7,.56));
+      }
       // Synchronise the sweep and glow of the two landmark installations.
       if(p.x>1250.&&p.x<1485.&&p.y<607.&&p.y>95.){
         float sweep=exp(-abs(fract(t*.11)-p.y/840.)*33.);
         float screen=smoothstep(1250.,1280.,p.x)*(1.-smoothstep(1455.,1485.,p.x))
           *smoothstep(95.,135.,p.y)*(1.-smoothstep(565.,607.,p.y));
         col+=vec3(.11,.7,1.)*screen*max(0.,col.b-col.r)*(.06*sin(t*2.7)+.26*sweep+.05*sin(p.y*2.+t*7.));
+        // True to the original portrait, only the emitted light changes.
+        float trace=smoothstep(1380.,1412.,p.x)*smoothstep(.59,.91,col.g);
+        float traveling=abs(fract(t*.297+(p.x*.48+p.y)/407.)-.5);
+        col+=vec3(.14,.57,.91)*trace*screen*exp(-traveling*43.);
+        vec2 glint=(p-vec2(1338.1+sin(t*.72)*1.6,275.1))/2.2;
+        col+=vec3(.38,.57,.61)*exp(-dot(glint,glint))*(.5+.5*cos(t*2.14));
       }
       if(p.x>210.&&p.x<395.&&p.y<726.&&p.y>190.){
         float blink=step(.987,sin(t*.72))*step(0.,sin(t*41.));
@@ -390,20 +425,35 @@ const backdrop =
       }
     }
     if(district==1.){
+      col=windowView(col,p,vec4(246.,176.,98.,75.),vec2(17.,-11.),3.,vec3(.54,1.,1.));
       float wet=smoothstep(445.,565.,p.y)*smoothstep(635.-.21*p.x,673.-.21*p.x,p.y)*(1.-smoothstep(1330.,1550.,p.x))*smoothstep(280.,530.,p.x);
       float ripples=sin(p.x*.06+sin(p.y*1.6+t*2.)*2.+t*1.7)+sin(p.y*.35+p.x*.018-t*2.);
       col+=wet*(.02+.27*lights)*ripples*col;
-      if(p.y<332.&&p.x>1040.){
-        float glint=sin(p.x*.025+t*2.5-p.y*.01);
-        float whale=smoothstep(1040.,1080.,p.x)*(1.-smoothstep(284.,332.,p.y))*smoothstep(.2,.8,bright);
-        col+=vec3(.12,.7,1.)*whale*max(0.,col.b-col.r)*(.14*glint+.16*a*lights);
-      }
     }
     if(district==2.){
+      col=windowView(col,p,vec4(12.,436.,144.,173.),vec2(24.,-16.),7.,vec3(1.25,1.02,.96));
       if(p.y>706.+p.x*.07) col+=.14*lights*sin(p.y*.83+t*4.+sin(p.x*.33))*col;
       col+=.095*col.r*vec3(1.,.3,.24)*sin(2.6*t+.009*p.x);
     }
     if(district==3.) col+=.04*vec3(1.,.63,.32)*(1.+sin(t*.72))*exp(-length(p-vec2(989.,258.))*.005);
+    float roof=texture2D(roofMask,vec2(vUv.x,.5)).r*941.;
+    float openSky=1.-smoothstep(roof-28.,roof,p.y);
+    if(district==2.){
+      // Protect the branch, curved temple eaves and torii crossbeam.
+      openSky*=smoothstep(324.,487.,p.x)*smoothstep(160.,225.,p.y)*(1.-smoothstep(1080.,1130.,p.x));
+    }
+    if(openSky>.0){
+      vec2 coord=vec2(p.x-836.,494.-p.y)*.001;
+      vec3 tint=district==3.?vec3(1.,.68,.37):vec3(.6,.81,1.);
+      float strike=district==2.?.01:-.258+.52*fract(eventId*.782);
+      vec3 skyColor=highAir(coord,col,tint,t,flash,strike,wet);
+      skyColor+=specks(coord,t)*(1.-smoothstep(.2,.72,bright))*.51;
+      if(district==1.) {
+        float mist=clouds(coord*1.32,t).r;
+        skyColor*=1.-.24*smoothstep(.57,.84,mist);
+      }
+      col=mix(col,skyColor,openSky);
+    }
     float sky=1.-smoothstep(.05,.7,p.y/941.);
     if(mode==1.||mode==2.){
       float evening=step(2.5,district);
@@ -506,15 +556,23 @@ function petals() {
 export async function overview(index) {
   const view = views[index]
   const post = cinematic()
-  const [city, atlas, geo, antlers] = await Promise.all([
-    texture(districts[index].id),
+  const [city, atlas, geo, antlers, interiorMap] = await Promise.all([
+    texture(index === 1 ? 'port' : districts[index].id),
     view.ad ? makeSigns() : null,
     geometry('courier'),
     index === 2 ? shrineProjection() : null,
+    texture('interiors'),
   ])
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera((2 * Math.atan(H / 2000) * 180) / Math.PI, W / H, 0.1, 1500)
+  const whale = index === 1 ? spirit(1) : null
+  if (whale) scene.add(whale)
   const uniforms = {
+    interiorMap: { value: interiorMap },
+    vapor: { value: weatherField() },
+    wet: { value: 0 },
+    eventId: { value: 0 },
+    roofMask: { value: silhouette(index) },
     city: { value: city },
     t: { value: 0 },
     district: { value: index },
@@ -567,8 +625,9 @@ export async function overview(index) {
     }
     scene.add(ad)
   }
-  const rain = new Rain(),
+  const rain = new Rain(index),
     lights = new Lights(1024)
+  const sail = index === 1 ? portArrival(scene, city, uniforms) : null
   const mist = mistField(view, index)
   const blossoms = index === 2 ? petals() : null
   scene.add(lights, rain, mist)
@@ -617,13 +676,27 @@ export async function overview(index) {
       sign.uniforms.time.value = t
       sign.uniforms.id.value = rotation[Math.floor(t / 10) % rotation.length]
     }
+    if (whale) {
+      const d = 410 + 62 * Math.sin(t * 0.21)
+      const x = 1206 + 59 * Math.cos(t * 0.32),
+        y = 212 + 18 * Math.sin(t * 0.64)
+      whale.position.copy(project(x, y, d))
+      whale.scale.setScalar(100.6 + 0.95 * Math.sin(t * 0.55))
+      whale.tick(t, 1, h * 0.61 * look.zoom)
+      whale.rotation.y -= 0.53
+      whale.rotation.x += 0.138
+      whale.rotation.z -= 0.09
+    }
     if (antlers) antlers.uniforms.time.value = t
     uniforms.t.value = t
     uniforms.mode.value = mode
     uniforms.flash.value = flash
-    rain.update(t, rainfall)
+    uniforms.eventId.value = state.eventId ?? 0
+    uniforms.wet.value = rainfall
+    rain.update(state)
     mist.tick(t)
     blossoms?.tick(t)
+    sail?.(t, lights)
     for (const f of streams) f(t)
     for (const f of routes) f(t, lights, passBy)
     beacons.forEach((v, i) => {
@@ -638,7 +711,11 @@ export async function overview(index) {
     render,
     dispose({ preserveScene = false } = {}) {
       post.dispose()
-      if (preserveScene) atlas?.dispose()
+      uniforms.roofMask.value.dispose()
+      if (preserveScene) {
+        atlas?.dispose()
+        uniforms.vapor.value.dispose()
+      }
       dispose(scene, preserveScene)
     },
   }

@@ -6,6 +6,8 @@ export const districts = [
   { id: 'shrine', name: 'Sky Shrine', focus: 777, rain: 0.22, color: '#ff70b3' },
   { id: 'spire', name: 'Solstice', focus: 974, rain: 0, color: '#ffb57d' },
 ]
+// Radius of the streamed city in metres for each adaptive GPU tier.
+export const ranges = [1350, 2250, 3560, 5400]
 export const modes = ['local', 'night', 'storm', 'dusk']
 export const clamp = T.MathUtils.clamp
 export const mix = T.MathUtils.lerp
@@ -111,6 +113,7 @@ export class Lights extends T.Points {
   }
   addLight(p, d, c, k = 1) {
     const a = this.geometry.attributes
+    if (this.n >= a.position.count) return
     a.position.setXYZ(this.n, p.x, p.y, p.z)
     a.tint.setXYZ(this.n, c[0] * k, c[1] * k, c[2] * k)
     a.diameter.setX(this.n++, d)
@@ -124,59 +127,6 @@ export class Lights extends T.Points {
       attr.needsUpdate = true
     }
     this.n = 0
-  }
-}
-
-// Streaks move through camera space at different speeds according to depth.
-export class Rain extends T.LineSegments {
-  constructor() {
-    const geo = new T.BufferGeometry()
-    const rand = random(651),
-      data = []
-    for (let i = 0; i < 5200; i++) {
-      const x = rand(),
-        y = rand(),
-        z = rand()
-      data.push(x, y, z, x, y, z + 2)
-    }
-    geo.setAttribute('position', new T.Float32BufferAttribute(data, 3))
-    super(
-      geo,
-      new T.ShaderMaterial({
-        uniforms: { time: { value: 0 }, wind: { value: 0 }, strength: { value: 1 } },
-        transparent: true,
-        depthWrite: false,
-        depthTest: false,
-        blending: T.AdditiveBlending,
-        vertexShader: `
-        uniform float time,wind,strength;
-        varying float light;
-        void main() {
-          float head=step(2.,position.z);
-          float z=fract(position.z);
-          float speed=.22+z*z*1.17;
-          vec2 p=fract(position.xy+time*speed*vec2(-.074,-1.));
-          vec2 dir=vec2(.082+wind+.014*sin(time*.8),1.);
-          vec2 ndc=(p-.5)*2.25+dir*head*(.016+.056*z*z);
-          light=(1.-head)*(.016+.14*z*z)*(.75+.25*strength);
-          gl_Position=vec4(ndc,0.,1.);
-        }`,
-        fragmentShader: `
-        varying float light;
-        void main(){gl_FragColor=vec4(vec3(.16,.27,.39)*light,1.);}
-      `,
-      }),
-    )
-    this.frustumCulled = false
-    this.renderOrder = 20
-  }
-  update(time, amount, wind = 0) {
-    this.visible = amount > 0
-    this.geometry.setDrawRange(0, Math.floor(amount * 5200) * 2)
-    const u = this.material.uniforms
-    u.time.value = time
-    u.strength.value = amount
-    u.wind.value = wind
   }
 }
 

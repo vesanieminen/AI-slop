@@ -1,5 +1,5 @@
 import { WebGLRenderer } from 'three'
-import { districts, modes, clamp, smooth } from './world.js'
+import { districts, modes, clamp, smooth, ranges } from './world.js'
 import { overview } from './overlooks.js'
 import { Soundtrack } from './sound.js'
 import { canvasRenderer, paintedView } from './fallback.js'
@@ -60,6 +60,7 @@ const state = {
   w: 1,
   mode: 0,
   flash: 0,
+  eventId: 0,
   rainfall: 0,
   reduced,
   firstPerson: params.get('view') === 'forward',
@@ -80,6 +81,8 @@ function toast(message, ms = 2400) {
 }
 function resize() {
   state.tier = { high: 2, ultra: 3, low: 0 }[quality] ?? autoTier
+  $('#range-note').hidden = !flying
+  if (flying) $('#range-note span').textContent = ranges[state.tier] / 1000 + ' km'
   const scale =
     quality === 'auto'
       ? resolution
@@ -165,6 +168,7 @@ function render(now) {
     if (nextThunder < 0) {
       nextThunder = 9 + Math.random() * 18
       thunder = 0.68
+      state.eventId++
       sound.thunder()
     }
   } else thunder = 0

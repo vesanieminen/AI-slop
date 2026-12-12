@@ -2,14 +2,13 @@ import * as T from 'three'
 
 // Light travels almost parallel to the street. Cache only the fixed skyline,
 // so long cast shadows cost a single depth pass per 80 metres of travel.
-const direction = new T.Vector3(-0.37, 0.265, -1).normalize()
 export class Sunlight {
   camera = new T.OrthographicCamera(-432, 432, 432, -432, 450, 2350)
   depth = new T.MeshDepthMaterial({ side: T.DoubleSide, colorWrite: false })
   uniforms = {
     sunDepth: { value: null },
     sunClip: { value: new T.Matrix4() },
-    sunDirection: { value: direction },
+    sunDirection: { value: new T.Vector3(-0.37, 0.265, -1).normalize() },
     sunTexel: { value: 0 },
   }
   capture(renderer, scene, road, s, tier) {
@@ -32,7 +31,7 @@ export class Sunlight {
     const focus = cell * 80 + 132
     const at = new T.Vector3(road.x(focus), 205, -focus)
     camera.layers.set(3)
-    camera.position.copy(at).addScaledVector(direction, 1560)
+    camera.position.copy(at).addScaledVector(u.sunDirection.value, 1560)
     camera.lookAt(at)
     camera.updateMatrixWorld()
     // Snap to the same light-space texel lattice across consecutive captures

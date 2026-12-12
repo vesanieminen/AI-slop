@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { spirit } from './spirits.js'
 import { radiometry } from './optics.js'
 import { vertex, random } from './world.js'
 
@@ -131,7 +132,7 @@ export async function shrineProjection() {
     loader.loadAsync('./assets/vaadin-symbol.svg'),
   ])
   const shader = new T.ShaderMaterial({
-    uniforms: { ink: { value: ink }, mark: { value: mark }, time: { value: 0 } },
+    uniforms: { ink: { value: ink }, mark: { value: mark }, time: { value: 0 }, gain: { value: 1 } },
     transparent: true,
     blending: T.AdditiveBlending,
     depthWrite: false,
@@ -139,7 +140,7 @@ export async function shrineProjection() {
     fragmentShader: /* glsl */ `
       varying vec2 vUv;
       uniform sampler2D ink,mark;
-      uniform float time;
+      uniform float time,gain;
       void main(){
         float x=vUv.x-.5, y=vUv.y;
         float scan=fract(.72+time*.21);
@@ -164,7 +165,7 @@ export async function shrineProjection() {
         col+=vec3(.008,.225,.45)*fan*(.43+.58*ray);
         float line=exp(-abs(x)*16.-abs(y-.185)*264.);
         col+=vec3(.27,4.5,9.)*line;
-        gl_FragColor=vec4(col,1.);
+        gl_FragColor=vec4(col,gain);
       }`,
   })
   shader.addEventListener('dispose', () => {
@@ -174,10 +175,31 @@ export async function shrineProjection() {
   return shader
 }
 
+// Revisit the one installation on the opening skyline when the flight
+// passes the theatre. A curved panel keeps the lettering legible on approach.
+export function rooftop(scene, road, material) {
+  const site = road.plan.sites.find((a) => a.kind === 'beacon')
+  const mesh = new T.Mesh(new T.PlaneGeometry(33, 52, 32, 1), material)
+  const p = mesh.geometry.attributes.position
+  for (let i = 0; i < p.count; i++) p.setZ(i, -0.014 * p.getX(i) ** 2)
+  mesh.position.set(site.x, site.h + 26, -site.s)
+  mesh.rotation.y = -0.62
+  mesh.layers.enable(1)
+  mesh.renderOrder = 3
+  scene.add(mesh)
+  return (t, camera) => {
+    const range = mesh.position.distanceTo(camera.position)
+    mesh.visible = range < 440
+    material.uniforms.time.value = t
+    material.uniforms.gain.value = 0.88 * (1 - T.MathUtils.smoothstep(range, 323, 440))
+  }
+}
+
 // A projection floats above each district's signal tower. The curved sheet
 // catches an angled view of the volumetric display as the flight passes by.
-export function signal(tower, atlas, clock) {
+function portrait(tower, atlas, offset) {
   const { size, x, y, z, yaw, id, tint } = tower
+  const clock = { value: 0 }
   const mesh = new T.Mesh(
     new T.PlaneGeometry(size * 1.07, size * 1.35, 28, 2),
     new T.ShaderMaterial({
@@ -228,6 +250,12 @@ export function signal(tower, atlas, clock) {
           float dots=hash(floor(uv*vec2(211.,263.))+floor(time*9.));
           float k=1.09+scan*.39+.04*sin(time*4.+id)+.16*(dots-.5);
           vec3 lamp=radiance(color*lines*k)*1.15;
+          // Chase the light along the original ear cuff and collar.
+          float phase=fract(.21*time+uv.x*.37-uv.y);
+          float conductor=smoothstep(.22,.75,uv.x)*smoothstep(.47,.86,h);
+          lamp+=vec3(.037,1.67,2.13)*conductor*exp(-abs(phase-.5)*53.);
+          vec2 glint=(vec2(uv.x,1.-uv.y)*627.-vec2(234.+1.8*sin(time*1.1),155.5))*.215;
+          lamp+=vec3(.26,1.2,1.71)*exp(-dot(glint,glint))*pow(.5+.5*cos(time*1.84),5.);
           float y=vUv.y;
           float slope=(vUv.x-.5)/(.143+y);
           float ray=pow(max(0.,cos(slope*145.+time*1.74)),9.);
@@ -246,5 +274,76 @@ export function signal(tower, atlas, clock) {
   mesh.rotation.y = yaw
   mesh.layers.enable(1)
   mesh.renderOrder = 3
+  mesh.tick = (t) => {
+    clock.value = t + offset * 2.79
+  }
+  mesh.release = () => {
+    mesh.geometry.dispose()
+    mesh.material.dispose()
+  }
   return mesh
+}
+
+// A cone of scattered laser light grounds each moving subject in the city.
+// Geometry is shared by the projections in the same district.
+export function signal(tower, atlas, offset) {
+  if (tower.id === 0) return portrait(tower, atlas, offset)
+  const { size, x, y, z, yaw, id, tint } = tower
+  const root = new T.Group()
+  root.position.set(x, y, z)
+  root.rotation.y = yaw + (id === 1 ? 0.06 : 0.37) * Math.sign(-yaw)
+  const subject = spirit(id, atlas)
+  const clock = { value: 0 },
+    gain = { value: 1 }
+  const beam = new T.Mesh(
+    new T.CylinderGeometry(0.42, 0.022, 0.91, 36, 1, true),
+    new T.ShaderMaterial({
+      uniforms: { time: clock, strength: gain, hue: { value: new T.Vector3(...tint) } },
+      transparent: true,
+      blending: T.AdditiveBlending,
+      depthWrite: false,
+      vertexShader: vertex,
+      side: T.DoubleSide,
+      forceSinglePass: true,
+      fragmentShader: /* glsl */ `
+        uniform float time,strength;
+        uniform vec3 hue;
+        varying vec2 vUv;
+        void main(){
+          float y=vUv.y;
+          float a=vUv.x*6.283;
+          float ribs=pow(max(0.,sin(a*39.+time*1.6)),9.)+.52*pow(max(0.,cos(a*22.-time*2.)),17.);
+          float focus=exp(-106.*y);
+          float scattered=exp(-y*4.8)*(.49+ribs*.61)*(1.-y);
+          gl_FragColor=vec4((hue*hue+.026)*(scattered*.26+3.1*focus),strength);
+        }`,
+    }),
+  )
+  beam.scale.setScalar(size)
+  beam.position.y = 0.455 * size
+  beam.renderOrder = 2
+  subject.scale.setScalar(size * [0.387, 0.658, 0.503, 0.529][id])
+  subject.layers.enable(1)
+  root.add(beam, subject)
+  root.tick = (time, distance, pixels) => {
+    const t = time + offset * 2.79
+    clock.value = t
+    gain.value = 1 - T.MathUtils.smoothstep(distance, 435, 645)
+    subject.position.y = size * ([0.774, 0.781, 0.724, 0.791][id] + 0.037 * Math.sin(t * 1.19))
+    if (id === 1) {
+      subject.position.z = size * 0.058 * Math.sin(t * 0.66)
+      subject.position.x = -size * (0.15 + 0.108 * Math.sin(t * 0.6))
+    }
+    subject.tick(t, gain.value, size * pixels * 0.0026)
+  }
+  root.release = () => {
+    beam.geometry.dispose()
+    beam.material.dispose()
+    subject.material.dispose()
+    for (const child of subject.children) {
+      child.geometry.dispose()
+      child.material.dispose()
+    }
+  }
+  return root
 }

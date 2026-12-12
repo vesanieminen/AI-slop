@@ -177,7 +177,8 @@ const compose = /* glsl */ `
     float phase=fract(time*(.124+.19*seed)+noise(cell+37.3));
     float size=.043+.081*noise(cell.yx+3.1);
     float roll=phase*phase*phase;
-    vec2 shift=vec2((noise(cell+4.9)-.5)*.64,.15-.41*roll);
+    float bend=sin(local.y*23.+6.*seed);
+    vec2 shift=vec2((noise(cell+4.9)-.5)*.64+.008*bend,.15-.41*roll);
     vec2 q=(local-shift)/size;
     q.y*=.95-.17*roll;
     q.x*=1.+.21*q.y;
@@ -186,7 +187,18 @@ const compose = /* glsl */ `
     bead*=smoothstep(.20,.43,length(delta))*moisture;
     float lens=bead*(1.-smoothstep(.25,1.25,r));
     float rim=max(0.,1.-abs(r-.73)*2.1)*max(0.,dot(q,vec2(.52,-.84)));
-    return vec3(-q*(.019*lens)/aspect,rim*rim*bead);
+    // Residual film behind sliding drops and tiny separated beads in
+    // their wake. Reduce refraction near the optical centre.
+    float fall=local.y-shift.y;
+    float trail=smoothstep(.018,.119,fall)*(1.-smoothstep(.15,.32,local.y));
+    trail*=exp(-56.*abs(local.x-shift.x))*bead*roll;
+    vec2 scattered=grid*2.71+.170;
+    float k=noise(floor(scattered));
+    vec2 offset=fract(scattered)-.5+.24*vec2(sin(k*51.),cos(37.*k));
+    float tiny=(1.-smoothstep(.0,.083,length(offset)))*step(.878,k);
+    tiny*=smoothstep(.24,.47,length(delta))*moisture*(.53+.47*sin(k*73.+time*.74));
+    vec2 refraction=-q*.019*lens+.009*vec2(sin(4.*q.x),.16)*trail-offset*.17*tiny;
+    return vec3(refraction/aspect,rim*rim*bead+trail*.27+.55*tiny);
   }
   vec3 film(vec3 x){
     x=max(vec3(0.),x);
@@ -414,7 +426,7 @@ export function cinematic(isFlight = false) {
       u.focus.value = 0
       previousEye = undefined
     }
-    u.moisture.value = state.mode === 2 && !state.reduced ? 1 : 0
+    u.moisture.value = state.reduced ? 0 : Math.min(1, (state.rainfall ?? 0) ** 1.39)
     u.time.value = t
     u.detail.value = tier >= 1 ? 1 : 0
     u.bloom.value = prev.texture

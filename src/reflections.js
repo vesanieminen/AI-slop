@@ -5,7 +5,7 @@ import { hdrType } from './optics.js'
 // A rolling six-face local environment map. Only purpose-built proxies and
 // the sky are on layer 1. No vehicle can appear in its own reflection.
 export class ReflectionProbe {
-  camera = new T.CubeCamera(0.75, 2150)
+  camera = new T.CubeCamera(0.75, 6800)
   next = 0
   last = new T.Vector3()
   frame = 0

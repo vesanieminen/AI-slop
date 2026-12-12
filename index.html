@@ -21,7 +21,16 @@
     <meta property="og:image" content="https://vesanieminen.github.io/AI-slop/assets/preview.jpg" />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href="./mark.svg" />
-    <link rel="preload" href="./assets/neon.webp" as="image" />
+    <script>
+      // Start the right district image before the renderer is downloaded.
+      const districtKey = new URLSearchParams(location.search).get('district')
+      const coverName = ['bay', 'shrine', 'spire'].includes(districtKey) ? districtKey : 'neon'
+      const coverLink = document.createElement('link')
+      coverLink.rel = 'preload'
+      coverLink.as = 'image'
+      coverLink.href = './assets/' + (coverName === 'bay' ? 'port' : coverName) + '.webp'
+      document.head.appendChild(coverLink)
+    </script>
     <title>The Last City</title>
     <link rel="stylesheet" href="/src/style.css" />
   </head>
@@ -81,7 +90,15 @@
     </svg>
     <main>
       <div id="view" aria-label="Interactive city view. Drag to look around and scroll or pinch to zoom.">
-        <img src="./assets/neon.webp" id="poster" alt="" fetchpriority="high" />
+        <img id="poster" alt="" fetchpriority="high" />
+        <script>
+          const coverImage = document.getElementById('poster')
+          coverImage.src = coverLink.href
+          if (coverName !== 'neon') {
+            coverImage.style.objectPosition =
+              { bay: '74%', shrine: '45%', spire: '61%' }[coverName] + ' center'
+          }
+        </script>
       </div>
       <div id="shade"></div>
       <div id="transition"></div>
@@ -196,13 +213,14 @@
         </div>
         <div class="line">
           <label for="quality">Graphics</label
-          ><select id="quality">
+          ><select id="quality" aria-describedby="range-note">
             <option value="auto">Adaptive</option>
             <option value="ultra">Ultra</option>
             <option value="high">High</option>
             <option value="low">Battery saver</option>
           </select>
         </div>
+        <p id="range-note" hidden>Flight view distance <span></span></p>
         <hr />
         <div class="dual">
           <button class="glass" id="hide">
