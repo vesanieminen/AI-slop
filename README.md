@@ -1,4 +1,19 @@
-# The Last City
+# Interactive scenes
+
+- [Northworks — Hall 03](https://vesanieminen.github.io/AI-slop/northworks/) · [30-second tour](https://vesanieminen.github.io/AI-slop/northworks/?tour)
+- [The Last City](https://vesanieminen.github.io/AI-slop/)
+
+## Northworks — Hall 03
+
+[![Sunlight crossing the workshop between a forklift and a steel pressure vessel](public/northworks/preview.jpg)](https://vesanieminen.github.io/AI-slop/northworks/)
+
+Follow plate B17 from the receiving rack through a welding bay to the hydro test station. Drag to look and walk with WASD or the touch stick. Select the round map for fast travel. Use the camera to save a clean shot. [Controls, rendering and credits](northworks/README.md).
+
+| [![Forklift](docs/forklift.jpg)](docs/forklift.jpg) | [![Welding station](docs/welding.jpg)](docs/welding.jpg) |
+| --- | --- |
+| [![Hydro test](docs/hydro.jpg)](docs/hydro.jpg) | [![View from the gantry](docs/gantry.jpg)](docs/gantry.jpg) |
+
+## The Last City
 
 [![The Last City at twilight](public/assets/preview.jpg)](https://vesanieminen.github.io/AI-slop/)
 

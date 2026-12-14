@@ -1,3 +1,4 @@
+import { inspectHall } from './northworks.mjs'
 import { strict as assert } from 'node:assert'
 import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
@@ -252,6 +253,7 @@ async function checkWebGL(page) {
 // and shader instrumentation out of the published site.
 async function browserCheck(entry) {
   const [bundle] = await build({
+    configFile: false,
     logLevel: 'error',
     build: { write: false, lib: { entry, formats: ['iife'], name: 'checks' } },
   })
@@ -481,6 +483,7 @@ try {
   assert.equal(await fallback.inputValue('#weather'), 'local')
   assert.equal(fallback.url(), url + '?district=bay')
   await fallback.close()
+  await inspectHall(browser, open)
   assert.deepEqual(errors, [])
   console.log('Shared flight, compatibility mode and asset checks passed at ' + url)
 } finally {
