@@ -1,0 +1,1932 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#100e20">
+<title>Spider-Man · After Hours</title>
+<style>
+  * { box-sizing: border-box }
+  html, body { margin: 0; overflow: hidden; background: #100e20; color: #fff9ec }
+  body { font: 500 14px/1.3 system-ui, sans-serif }
+  main { width: 100vw; height: 100vh; height: 100dvh; display: grid; place-items: center }
+  #stage { overflow: hidden; position: relative; width: min(100vw, 177.77778vh); width: min(100vw, 177.77778dvh); aspect-ratio: 16/9 }
+  canvas { width: 100%; height: 100%; display: block; touch-action: manipulation }
+  #begin {
+    position: absolute; left: 26.5%; top: 62%; transform: translate(-50%, -50%);
+    border-radius: 100px; padding: .8em 1.55em; gap: .65em; color: #14112d;
+    font-weight: 720; font-size: clamp(13px, 1.21vw, 22px); background: #fffaf5;
+    box-shadow: 0 4px 0 #1a112e, 0 6px 24px #120e2970; border: 2px solid #14112d;
+  }
+  #begin svg { height: 1em; width: 1em }
+  #begin:hover { background: #fff }
+  @media (max-width: 520px) { #begin { padding: .6em .95em; top: 68% } }
+  nav {
+    position: fixed; left: 50%; bottom: max(14px, env(safe-area-inset-bottom));
+    bottom: max(14px, env(safe-area-inset-bottom), calc(50dvh - 28.125vw - 72px));
+    transform: translateX(-50%); display: flex; padding: 6px 10px; align-items: center;
+    width: min(740px, calc(100vw - 24px)); gap: 6px; border-radius: 14px;
+    background: rgb(13 11 31 / .92); border: 1px solid #ffffff36; box-shadow: 0 4px 24px #100e2044;
+    transition: opacity .25s ease; z-index: 1;
+  }
+  .quiet nav:not(:hover):not(:has(:focus-visible)) { opacity: 0; pointer-events: none }
+  .quiet { cursor: none }
+  button, a {
+    display: flex; gap: 6px; align-items: center; justify-content: center;
+    border: 0; background: transparent; padding: 8px; min-height: 36px; border-radius: 7px;
+    font: inherit; color: inherit; text-decoration: none; cursor: pointer; white-space: nowrap;
+  }
+  a:hover, button:hover { color: #ff5862; background: #ffffff19 }
+  :focus-visible { outline: 2px solid #f53b4f }
+  svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round }
+  input { flex: 1; min-width: 36px; cursor: pointer; accent-color: #ff5862 }
+  output { font: 13px ui-monospace, monospace; font-variant-numeric: tabular-nums; padding: 0 8px }
+  [hidden] { display: none }
+  @media (max-width: 570px) {
+    nav { padding: 4px 6px; gap: 1px }
+    output, .download-icon { display: none }
+    a { font-size: 13px }
+  }
+  @media (max-height: 460px) { nav { bottom: 6px; padding: 2px } }
+</style>
+</head>
+<body>
+<main>
+  <div id="stage">
+    <canvas width="1920" height="1080" aria-label="Spider-Man. A rooftop leap, two web swings and a dive between skyscrapers."></canvas>
+    <button id="begin"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 2L17 10L3 18Z" fill="currentColor"/></svg><span>Play with sound</span></button>
+  </div>
+  <nav aria-label="Animation controls">
+    <button id="play" aria-label="Pause" title="Play or pause (space)">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path id="playIcon" d="M8 5v14M16 5v14" stroke-width="4"/></svg>
+    </button>
+    <button id="restart" aria-label="Restart" title="Restart (R)">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4v6h6M3.3 10a9 9 0 1 1 1 7"/></svg>
+    </button>
+    <button id="volume" aria-label="Mute" title="Toggle sound (M)">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3Z"/><path id="waves" d="M16 8q4 4 0 8M19 5q7 7 0 14"/></svg>
+    </button>
+    <input id="seek" aria-label="Animation time" type="range" min="0" max="30" step=".001" value="0">
+    <output id="time" for="seek">0:00 / 0:30</output>
+    <a id="source" href="spider-man.html" download="spider-man.html" title="Save editable HTML and JavaScript">
+      <svg class="download-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg>Save HTML
+    </a>
+    <button id="full" title="Fullscreen (F)" aria-label="Toggle fullscreen">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5"/></svg>
+    </button>
+  </nav>
+</main>
+<script>
+'use strict';
+// SPIDER-MAN / AFTER HOURS • all artwork and motion are drawn here. No images, fonts or libraries required.
+// The scene uses 1600 x 900 drawing units. Change the canvas resolution for a larger export.
+const canvas = document.querySelector('canvas');
+const screenContext = canvas.getContext('2d', {alpha: false});
+let pen = screenContext;
+const W = 1600, H = 900;
+const TAU = 2 * Math.PI, rad = Math.PI / 180;
+const {sin, cos, sqrt, abs, atan2, PI, floor, min, max} = Math;
+const loopSeconds = 10;
+const framesPerSecond = 60;
+const beatsPerMinute = 120;
+const beat = 60 / beatsPerMinute;
+const sceneSeconds = beat * 12;
+const duration = sceneSeconds * 5;
+const ink = '#100f26', glow = '#c9f5ff';
+
+function mix(a, b, amount) { return a + (b - a) * amount }
+function clamp(t, low = 0, high = 1) { return max(low, min(high, t)) }
+function smooth(t) { return t * t * (3 - 2 * t) }
+function ramp(a, b, t) { return smooth(clamp((t - a) / (b - a))) }
+function mod(a, b) { return ((a % b) + b) % b }
+function point(x, y) { return {x, y} }
+function turn(p, a) {
+  return point(p.x * cos(a) - p.y * sin(a), p.y * cos(a) + p.x * sin(a));
+}
+function plus(a, b) { return point(a.x + b.x, a.y + b.y) }
+function relative(x, y, angle) { return turn(point(x, y), angle) }
+function seeded(seed) {
+  return (a = 0, b = 1) => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return a + (b - a) * (seed / 4294967296);
+  };
+}
+function place(x, y, rotation = 0, scale = 1, height = scale) {
+  pen.save();
+  pen.translate(x, y);
+  if (rotation) pen.rotate(rotation);
+  if (scale !== 1 || height !== 1) pen.scale(scale, height);
+}
+function end() { pen.restore() }
+function finish(path, fill, stroke, weight) {
+  if (fill) { pen.fillStyle = fill; pen.fill(path) }
+  if (stroke) { pen.strokeStyle = stroke; pen.lineWidth = weight; pen.stroke(path) }
+}
+const paths = new Map();
+function shape(d, fill, stroke, weight = 1) {
+  if (!paths.has(d)) paths.set(d, new Path2D(d));
+  finish(paths.get(d), fill, stroke, weight);
+}
+function polygon(coords, fill, stroke, weight = 1, close = true) {
+  const path = new Path2D();
+  path.moveTo(coords[0], coords[1]);
+  for (let i = 2; i < coords.length; i += 2) path.lineTo(coords[i], coords[i + 1]);
+  if (close) path.closePath();
+  finish(path, fill, stroke, weight);
+}
+function line(x, y, x2, y2, color, weight = 1) {
+  pen.strokeStyle = color;
+  pen.lineWidth = weight;
+  pen.beginPath();
+  pen.moveTo(x, y);
+  pen.lineTo(x2, y2);
+  pen.stroke();
+}
+function box(x, y, width, height, color) {
+  pen.fillStyle = color;
+  pen.fillRect(x, y, width, height);
+}
+function oval(x, y, rx, ry, fill, stroke, weight = 1, angle = 0) {
+  const path = new Path2D();
+  path.ellipse(x, y, rx, ry, angle, 0, TAU);
+  finish(path, fill, stroke, weight);
+}
+function disk(x, y, r, color) { oval(x, y, r, r, color) }
+function gradient(y0, y1, stops) {
+  const g = pen.createLinearGradient(0, y0, 0, y1);
+  for (const [t, color] of stops) g.addColorStop(t, color);
+  return g;
+}
+function halo(x, y, radius, color, transparent) {
+  const g = pen.createRadialGradient(x, y, 0, x, y, radius);
+  g.addColorStop(0, color);
+  g.addColorStop(1, transparent);
+  disk(x, y, radius, g);
+}
+function sparkle(x, y, r, color) {
+  place(x, y, 0, r);
+  shape('M0 -1 Q.04 -.12 .15 -.08 L.78 0 Q.14 .04 .08 .15 L0 1 Q-.03 .12 -.15 .08 L-.78 0 Q-.12 -.04 -.08 -.17Z', color);
+  end();
+}
+
+// Pre-render the skyline in transparent strips. The camera moves each strip according
+// to its depth, with nearer rooftops overtaking the distant towers.
+function paint(width, height, draw, density = 1) {
+  const layer = document.createElement('canvas');
+  layer.width = Math.ceil(width * density);
+  layer.height = Math.ceil(height * density);
+  const old = pen;
+  pen = layer.getContext('2d');
+  pen.scale(density, density);
+  pen.lineJoin = pen.lineCap = 'round';
+  draw();
+  pen = old;
+  return layer;
+}
+function dots(step, size, color) {
+  const tile = paint(step * 2, step * 2, () => {
+    disk(step / 2, step / 2, size, color);
+    disk(step * 1.5, step * 1.5, size, color);
+  });
+  return pen.createPattern(tile, 'repeat');
+}
+const skyPrint = dots(4, 1.55, '#45255e38');
+const sunX = 1085, sunY = 414;
+function cloud(x, y, w, h, base, rim, rng) {
+  place(x, y, rng(-.04, .025), w / 200, h / 20);
+  const points = [-35, 3, 10, 0];
+  for (let i = 0; i <= 16; i++) {
+    const k = i / 16;
+    const top = -Math.pow(sin(PI * k), 2) * rng(9, 20);
+    const left = 20 + i * 10;
+    points.push(left - 8, top * .7, left + 5, top);
+  }
+  points.push(215, -4, 166, 2, 188, 2, 82, 6, 48, 4);
+  polygon(points, base);
+  polygon([20, 2, 55, 1, 84, 3, 175, 2, 196, 1, 142, 5, 65, 6], rim);
+  polygon([30, 9, 124, 7, 85, 9], rim);
+  polygon([100, -1, 145, -5, 195, -4], rim);
+  end();
+}
+function paintSky() {
+  const rng = seeded(2461);
+  pen.translate(460, 460);
+  box(-460, -460, 2520, 1660, gradient(-295, 840, [
+    [0, '#25356e'], [.25, '#5964a9'], [.43, '#bb78ad'], [.58, '#ff8177'],
+    [.72, '#ffb56a'], [.9, '#ffe887'], [1, '#fff0bd']
+  ]));
+  halo(sunX, sunY, 630, '#ffe256c9', '#ff874400');
+  for (let i = 0; i < 245; i++) {
+    const x = rng(-350, 1900), y = rng(-245, 255);
+    if (y > 140 && rng() > .33) continue;
+    if (i % 19 === 2) sparkle(x, y, rng(3, 7), '#ffdfc8c0');
+    else disk(x, y, rng(.5, 1.65), '#ffdfcf94');
+  }
+  // Wispy bands and dry-edged cloud banks.
+  for (let i = 0; i < 102; i++) {
+    const x = rng(-550, 1960), y = rng(-100, 670), w = rng(30, 330);
+    polygon([x, y, x + w, y - w * .04, x + w * .75, y - w * .04 + rng(1, 9)],
+            i % 3 ? '#ffb39038' : '#f6739535');
+  }
+  for (let i = 0; i < 24; i++) {
+    const x = rng(-560, 1900), y = rng(50, 550);
+    if (abs(x - 950) < 280 && y > 320) continue;
+    cloud(x, y, rng(120, 470), rng(7, 34), '#e562845e', '#ffbd7dba', rng);
+  }
+  cloud(-160, 183, 657, 112, '#94489a', '#ff896a', rng);
+  cloud(114, 198, 572, 61, '#c45797', '#ff956f', rng);
+  cloud(1235, 100, 679, 110, '#774099', '#fa7483', rng);
+  cloud(1280, 152, 440, 46, '#a54691', '#ff9575', rng);
+  cloud(554, 51, 384, 35, '#9b4693a6', '#f98188', rng);
+  cloud(-90, 354, 574, 41, '#ea606d98', '#ffcc75', rng);
+  halo(sunX, sunY, 278, '#fff99c', '#ffc74200');
+  disk(sunX, sunY, 151, '#fff3ae46');
+  disk(sunX, sunY, 145, '#fff5bc');
+  disk(sunX, sunY, 139, gradient(270, 563, [[0, '#fffde2'], [.66, '#fff7b6'], [1, '#ffdf8a']]));
+  for (let i = 0; i < 5; i++) {
+    const y = sunY + 53 + i * 20;
+    const w = sqrt(145 ** 2 - (y - sunY) ** 2);
+    box(sunX - w - 3, y, w * 2 + 5, 2 + i * 1.5, '#ffb362');
+  }
+  cloud(1045, 441, 444, 18, '#ffae62', '#ffe48c', rng);
+  cloud(678, 371, 330, 9, '#ffb261', '#ffe9a4', rng);
+  cloud(786, 519, 461, 15, '#ffb465', '#ffdd91', rng);
+  pen.globalAlpha = .53;
+  box(-460, -460, 2520, 1660, skyPrint);
+  pen.globalAlpha = 1;
+  // A single, fine contrail.
+  polygon([1064, 161, 1853, -107, 1820, -89], '#ffe9c254');
+  polygon([1064, 161, 1853, -103, 1820, -89], '#ffe9c22d');
+  sparkle(1064, 161, 7, '#fff5d5');
+  disk(1064, 161, 2.4, '#fff5d5');
+}
+const sky = paint(2520, 1660, paintSky, 1.15);
+
+
+// Rooftop silhouettes, spires, water tanks and window grids are generated once.
+function tank(x, y, size, dark, lit, edge) {
+  place(x, y, 0, size);
+  for (const sign of [-1, 1]) {
+    line(sign * 20, -37, sign * 27, 2, dark, 6);
+    line(sign * 23, -32, -sign * 23, -3, dark, 3);
+    line(sign * 7, -37, sign * 9, 0, dark, 3);
+  }
+  box(-34, -95, 68, 61, dark);
+  box(11, -95, 23, 60, lit);
+  box(30, -94, 4, 56, edge);
+  polygon([-41, -94, -4, -118, 41, -94], dark);
+  polygon([-4, -118, 41, -94, 25, -94], lit);
+  for (let i = 0; i < 4; i++) box(-36, -91 + 17 * i, 73, 2.5, dark);
+  for (let i = -29; i < 33; i += 5) box(i, -90, 1.4, 55, '#16102d42');
+  box(-40, -36, 80, 5, dark);
+  line(-44, -33, -44, -100, dark, 2);
+  line(-36, -33, -36, -101, dark, 2);
+  for (let i = 0; i < 9; i++) box(-44, -95 + i * 7, 9, 2, dark);
+  end();
+}
+function antenna(x, y, h, color) {
+  box(x - 1.5, y - h, 3, h, color);
+  polygon([x - h * .12, y, x, y - h * .67, x + h * .12, y], null, color, 2);
+  for (let j = 0; j < 4; j++) box(x - 9, y - h * .84 + j * 9, 18, 2, color);
+  disk(x, y - h, 3.2, '#fff1c1');
+  halo(x, y - h, 12, '#ff5456a8', '#ff445400');
+}
+function skyline(width, height, index) {
+  const rng = seeded(1748 + 5 * index);
+  const back = ['#e77c79','#b45b87','#694281','#342465','#1a163b'][index];
+  const side = ['#ffb473','#ef7973','#b85b87','#804783','#492663'][index];
+  const trim = ['#ffd388','#ffac64','#ff9677','#ff7967','#ef5972'][index];
+  const glass = ['#d9797c','#a15382','#5a3b7c','#292054','#211942'][index];
+  const base = [198, 250, 320, 365, 365][index];
+  const scale = [.33,.53,.9,1.27,2][index];
+  const halftone = dots(index + 2, .5 + index * .26, '#140c372d');
+  function tower(x, roof, w, style) {
+    const h = height - roof;
+    const dark = rng() < .32 ? glass : back;
+    const sunSide = rng() < .56 ? 1 : -1;
+    const edge = w * rng(.15, .37);
+    const outer = sunSide > 0 ? x + w - edge : x;
+    const inner = sunSide > 0 ? x : x + edge;
+    if (style === 3) {
+      // A stepped art deco crown.
+      for (let i = 0; i < 4; i++) {
+        const part = w * (.82 - .17 * i);
+        const top = roof - w * (.12 + i * .2);
+        box(x + (w - part) / 2, top, part, roof - top + 1, dark);
+        box(x + w * .5 + part * .26, top, .24 * part, roof - top, side);
+        box(x + (w - part) / 2, top, part, 2, trim);
+      }
+      polygon([x + w * .37, roof - .69 * w, x + w * .5, roof - w * 1.25, x + .63 * w, roof - .69 * w], dark);
+      antenna(x + w / 2, roof - w, w * .87, dark);
+      for (let j = -2; j < 3; j++) {
+        box(x + w * (.49 + .08 * j), roof - w * (.73 - .12 * abs(j)), .02 * w, w * .78, trim);
+      }
+    } else {
+      for (let i = 0; i < 4; i++) {
+        const left = rng(.05,.75) * w, dy = rng(.026,.16) * w;
+        box(x + left, roof - dy, rng(.06,.23) * w, dy + 1, dark);
+      }
+      if (style === 1) antenna(x + .24 * w, roof, w * rng(.48,1.35), dark);
+      if (style === 2) tank(x + w * .65, roof + 2, w * .0065, dark, side, trim);
+    }
+    box(x, roof, w, h, dark);
+    box(outer, roof, edge, h, side);
+    box(outer + (sunSide > 0 ? edge - 2 * scale : 0), roof, 2 * scale, h, trim);
+    box(x - scale, roof, w + scale * 2, 1.8 * scale, trim);
+    if (index === 0) {
+      for (let py = roof + 9; py < roof + 240; py += 7) {
+        box(inner, py, w - edge, 2, '#ffb08d61');
+      }
+      return;
+    }
+    if (index > 1) {
+      box(x - 2, roof + 3, w + 4, 4 * scale, dark);
+      box(inner, roof, w - edge, h, halftone);
+    }
+    const grid = style === 3 || rng() > .5;
+    const step = grid ? 10 : 16;
+    const cols = max(3, floor((w - edge) / (step * scale)));
+    const pitch = (w - edge) / cols, row = scale * rng(13, 20);
+    const winH = row * (grid ? .63 : .44);
+    const lit = ['#ff946e','#ffb178','#ff8276','#ffa562','#ffe491'][index];
+    for (let col = 0; col < cols; col++) {
+      const px = inner + (col + .2) * pitch;
+      if (grid) box(px, roof + row, pitch * .63, h, glass);
+      for (let j = 1; j * row < min(h, 840); j++) {
+        const py = roof + row * j;
+        if (j % 9 === 0 && !grid) {
+          box(px - pitch * .2, py, pitch + .5, winH / 2, '#160f392e');
+          continue;
+        }
+        const light = rng();
+        if (light > .82 && grid) continue;
+        const tint = light < .035 ? '#ffdd91' : light < .14 ? lit :
+                     light < .43 ? '#fa93a447' : '#1c16413b';
+        box(px, py, pitch * (grid ? .58 : .65), winH, tint);
+        if (index > 2) box(px, py + winH * .25, pitch * .66, 1.2, dark);
+      }
+    }
+    for (let i = 1; i < 4; i++) {
+      const px = outer + edge * i / 4;
+      if (grid) box(px, roof + 2 * scale, scale * 1.5, h, '#ffb5784a');
+      else for (let y = roof + row; y < height; y += row) box(px, y, edge * .13, winH, '#24134957');
+    }
+    polygon([outer, roof, outer + edge, roof, outer + edge, roof + w * .64,
+             outer, roof + w * 1.04], '#ffb6642b');
+    if (index >= 2 && style === 4) {
+      // A zig-zag steel fire escape.
+      const left = inner + pitch, size = pitch * 2.6;
+      for (let j = roof + 3 * row; j < height; j += row * 3) {
+        box(left, j, size, scale * 3, ink + '99');
+        box(left, j - .72 * row, size, scale, ink + '99');
+        line(left, j, left + size, j + row * 3, ink + '99', 3 * scale);
+        for (let k = 0; k < 8; k++) box(left + size * k / 8, j - .7 * row, scale, .7 * row, ink + '99');
+      }
+    }
+  }
+  let x = -6;
+  while (x < width) {
+    const w = min(width - x + 3, rng(68, 175) * scale);
+    const roof = base + rng(-44, 57) * (1 + index * .26) - (rng() < .15 ? 80 : 0);
+    const kind = floor(rng(0, 8));
+    tower(x, roof, w, w < 40 || (kind === 3 && roof < w * 1.88) ? 0 : kind);
+    x += max(16, w - scale * 3);
+  }
+  const mist = ['#ffbe72','#fa8576','#e26091','#a1438b','#573070'][index];
+  box(0, 0, width, height, gradient(base - 100, base + 520, [[0, mist + '00'], [.67, mist + '76'], [1, mist + 'ae']]));
+}
+// A suspension bridge against the glow below the business district.
+function bridge(width) {
+  const pillar = '#713979', face = '#b85581', rail = '#60316c';
+  const span = width / 2, origin = span * .32;
+  for (let i = -1; i <= 2; i++) {
+    const left = origin + span * i;
+    for (let k = 0; k < 2; k++) {
+      const off = k * 42;
+      const path = new Path2D();
+      path.moveTo(left + off, 94);
+      path.quadraticCurveTo(left + off + span / 2, 646, left + span + off, 94);
+      finish(path, null, pillar, 4);
+      for (let j = 1; j < 45; j++) {
+        const u = j / 45, px = left + off + span * u;
+        const y = 94 + 1104 * u * (1 - u);
+        line(px, y, px, 409, pillar, 1.5);
+        if (!k && j % 3 === 0) disk(px, y, 2.8, '#ffd385');
+      }
+      box(left + off - 11, 70, 24, 680, pillar);
+      box(left + off + 10, 70, 4, 680, face);
+      box(left + off - 13, 65, 29, 21, pillar);
+      disk(left + off, 61, 3, '#ffe489');
+      for (let j = -1; j <= 1; j++) line(left + off + j * 5, 68, left + off + j * 5, 42, pillar, 2);
+    }
+    for (let j = 0; j < 5; j++) {
+      const py = 102 + j * 66;
+      box(left, py, 43, 9, pillar);
+      line(left, py, left + 42, py + 68, pillar, 4);
+      line(left + 42, py, left, py + 68, pillar, 4);
+    }
+  }
+  box(0, 401, width, 13, rail);
+  for (let i = 0; i < width; i += 24) {
+    polygon([i, 414, i + 12, 432, i + 24, 414], null, rail, 3, false);
+    if (i % 96 === 0) {
+      box(i, 379, 2.5, 22, rail);
+      box(i, 378, 10, 3, rail);
+      disk(i + 10, 380, 3, '#ffe690');
+    }
+  }
+  box(0, 431, width, 6, rail);
+  box(0, 403, width, 2.5, '#ff9b74');
+}
+// Drawing coordinates for each strip run from y=0 to its bottom.
+const layers = [];
+function strip(width, height, y, depth, offset, cycles, render, density = 1) {
+  layers.push({width, height, y, depth, offset, cycles, image: paint(width, height, render, density)});
+}
+strip(1792, 1050, 333, .21, 0, 1, () => skyline(1792, 1050, 0));
+strip(2048, 1180, 332, .26, 370, 1, () => skyline(2048, 1180, 1));
+strip(2688, 1340, 335, .36, 1530, 1, () => skyline(2688, 1340, 2), 1.05);
+strip(3072, 975, 337, .46, 930, 1, () => bridge(3072));
+strip(3584, 1500, 404, .55, 60, 1, () => skyline(3584, 1500, 3));
+strip(2520, 1500, 595, .77, 530, 2, () => skyline(2520, 1500, 4));
+
+
+// Move along a taut circular arc, then a parabola. The entry and exit tangent
+// and speed agree at each join. Units for the table are lengths of line and
+// sqrt(length/gravity) seconds, so it is independent of playback speed.
+const angleLimit = 54 * rad;
+const radius = 1380;
+const speedSquared = .88;
+const apex = radius * speedSquared * sin(angleLimit) ** 2 / 2;
+const halfArc = radius * sin(angleLimit);
+const flightWidth = radius * speedSquared * sin(2 * angleLimit);
+const stepLength = halfArc * 2 + flightWidth;
+const travel = stepLength * 2;
+const arcSeconds = 2.4;
+const airSeconds = loopSeconds / 2 - arcSeconds;
+const times = [0];
+const samples = 720;
+for (let i = 1; i <= samples; i++) {
+  const theta = angleLimit * ((i - .5) * 2 / samples - 1);
+  const speed = sqrt(speedSquared + 2 * (cos(theta) - cos(angleLimit)));
+  times.push(times[i-1] + angleLimit * 2 / (samples * speed));
+}
+function swingAngle(u) {
+  const target = u * times[samples];
+  let lo = 0, hi = samples;
+  while (hi > lo + 1) {
+    const mid = (lo + hi) >> 1;
+    if (times[mid] < target) lo = mid;
+    else hi = mid;
+  }
+  const f = (target - times[lo]) / (times[hi] - times[lo]);
+  return angleLimit * (2 * (lo + f) / samples - 1);
+}
+function trajectory(t) {
+  const lap = floor(t / 5), phase = t - lap * 5;
+  const start = stepLength * lap, tethered = phase < arcSeconds;
+  const nextAnchor = point(start + halfArc + (tethered ? 0 : stepLength), -radius * cos(angleLimit));
+  let x, y, tilt, u;
+  if (tethered) {
+    u = phase / arcSeconds;
+    tilt = swingAngle(u);
+    x = start + halfArc + radius * sin(tilt);
+    y = radius * (cos(tilt) - cos(angleLimit));
+  } else {
+    u = (phase - arcSeconds) / airSeconds;
+    // Spend more screen time at the apex of the trick.
+    const airTime = 2 * sqrt(speedSquared) * sin(angleLimit);
+    const stretch = airSeconds * times[samples] / (arcSeconds * airTime) - 1;
+    const k = u + stretch * sin(TAU * u) / TAU;
+    x = start + 2 * halfArc + k * flightWidth;
+    y = -4 * apex * k * (1 - k);
+    tilt = atan2(4 * apex * (1 - k), flightWidth);
+  }
+  return {x, y, u, tilt, phase, tethered, lap, nextAnchor};
+}
+function camera(time, pos) {
+  const w = TAU * time / loopSeconds;
+  const pulse = cos(2 * w - 1.52);
+  const zoom = 1.53 + .22 * pulse + .23 * cos(w - 1.74) + .09 * cos(4 * w + .74);
+  const roll = .093 * cos(2 * w - .13) + .057 * cos(w - 3.4);
+  const x = 756 - 100 * cos(2 * w + .08) + 32 * sin(w);
+  const y = 436 + .19 * pos.y + 32 * cos(w - .68);
+  return {x, y, zoom, roll, w};
+}
+function drawBirds(time, cam, pos) {
+  place(800, 450, cam.roll);
+  pen.translate(-800, -450 - pos.y * .177);
+  for (let i = 0; i < 10; i++) {
+    const x = mod(686 - 2040 * time / loopSeconds + 63 * i, 2040) - 216;
+    const y = 226 + 41 * cos(i * 4.6) + 75 * sin(cam.w + .09 * i);
+    const flap = sin(cam.w * 29 + i * 7.8);
+    place(x, y, -.08, .55 + .3 * cos(i * 5));
+    const path = new Path2D();
+    path.moveTo(-14,-7 * flap);
+    path.quadraticCurveTo(-4,-6,0,0);
+    path.quadraticCurveTo(8,-5,15,-9 * flap);
+    path.quadraticCurveTo(6,-2,0,3);
+    path.closePath();
+    finish(path, '#4e295e');
+    end();
+  }
+  end();
+}
+// With slow software compositing, use one camera roll on the finished frame
+// instead of filtering each skyline strip separately. Keep the drawing at 1080p.
+let fastComposite = false;
+function drawCity(pos, cam, time, night = false) {
+  const flat = fastComposite && running;
+  const tilt = flat ? 0 : cam.roll;
+  pen.imageSmoothingEnabled = !flat;
+  place(800, 450, tilt * .65);
+  pen.translate(-800 + cos(cam.w + .5) * 53, -450 - pos.y * .133);
+  pen.drawImage(night ? moonlight : sky, -460, -460, 2520, 1660);
+  end();
+  if (!night) drawBirds(time, cam, pos);
+  for (const layer of layers) {
+    const scale = 1 + (cam.zoom - 1.35) * layer.depth * .68;
+    place(800, 450, tilt * (.6 + .5 * layer.depth), scale);
+    const shift = pos.x * layer.cycles * layer.width / travel;
+    const left = -1210 - mod(layer.offset - shift + 1210, layer.width);
+    const top = layer.y - 450 - pos.y * layer.depth;
+    if (top < 660) {
+      for (let x = left; x < 1200; x += layer.width) {
+        if (x + layer.width < -1200) continue;
+        pen.drawImage(night ? layer.blue : layer.image, x - .38, top, layer.width + .76, layer.height);
+      }
+    }
+    end();
+  }
+  pen.imageSmoothingEnabled = true;
+}
+
+// Character rig. Entries are seconds, torso, chin, rear thigh / knee / toe,
+// front thigh / knee / toe, free upper arm / elbow and working upper arm / elbow.
+// Angles are in degrees relative to the body. The second trick is a back tuck.
+const poses = [
+  [0,     60,-39,    5, 28,21,    95,115,13,  -59, 33,  182,  8],
+  [.45,   44,-31,   -9, 24,26,   104,119,10,  -69, 26,  181,  9],
+  [1.05,  11,-16,   -7, 51,25,   112,104, 0,  -81, 19,  176, 12],
+  [1.55, -17,  8,    8, 70,12,   101, 73, 1,  -69, 22,  173, 14],
+  [2,    -38, 21,   30, 55,12,    82, 39,20,  -52, 33,  173, 18],
+  [2.4,  -48, 34,   56, 90,10,    64, 18,34,  -47, 42,  166, 29],
+  [2.73, -33, 22,   87,109,14,    58, 12,32,  -69, 29,  142, 38],
+  [3.15,   6,-10,  116,102,12,    17, 34,28,  -93, 17,  122, 23],
+  [3.65,  47,-27,  124,124,11,    -4, 77,31,  -80, 31,  101, 13],
+  [4.1,   76,-39,  101,119,21,    28, 72,26,  -19, 72,  114, 20],
+  [4.48,  84,-43,   44, 60,31,    38, 52,33,   21, 92,  134, 43],
+  [4.75,  74,-41,   20, 39,26,    57, 78,23,  -17, 66,  177, 14],
+  [5,     61,-34,    8, 43,22,    71,102,11,  -52, 34,  182,  8],
+  [5.45,  41,-30,   50, 84,20,    33, 70,23,  -69, 21,  181, 17],
+  [6,     14,-13,  106, 96, 7,    -7, 26,28,  -40, 31,  181, 13],
+  [6.5,  -13,  7,  113, 84, 3,    13, 61,24,   -5, 54,  181, 12],
+  [7,    -36, 24,   88, 59,16,    43, 86,21,   37, 46,  178, 13],
+  [7.4,  -52, 27,   66, 64,29,    87,112,22,   62, 65,  163, 32],
+  [7.78, -78, 20,   72, 85,25,   110,117,16,   85, 68,  113, 38],
+  [8.14,-128, 27,  102,112,22,   122,137,19,   84, 31,   68, 47],
+  [8.53,-197, 31,   88, 96,25,   121,134,20,   74, 44,   52, 43],
+  [8.9, -261, 20,   57, 67,23,   115,132,14,   32, 61,   58, 48],
+  [9.25,-291,-18,   12, 31,29,    84,100,23,  -41, 28,   89, 49],
+  [9.62,-291,-36,   -3, 21,19,    90, 99,23,  -71, 19,  146, 34],
+  [9.84,-295,-41,    4, 26,21,    97,113,15,  -66, 18,  180, 11],
+  [10,  -300,-39,    5, 28,21,    95,115,13,  -59, 33,  182,  8]
+];
+function keyPose(time) {
+  // Cubic Hermite interpolation with shared tangents, including across the seam.
+  const i = poses.findIndex(row => row[0] > time) - 1;
+  const a = poses[i], b = poses[i+1];
+  const prev = i ? poses[i-1] : poses[poses.length - 2];
+  const next = poses[i+2] || poses[1];
+  const dt = b[0] - a[0], k = (time - a[0]) / dt;
+  const values = [];
+  for (let j = 1; j < a.length; j++) {
+    let v0 = prev[j], v3 = next[j];
+    if (i === 0 && j === 1) v0 += 360;
+    if (i === poses.length - 2 && j === 1) v3 -= 360;
+    const m0 = dt * (b[j] - v0) / mod(b[0] - prev[0], loopSeconds);
+    const m1 = dt * (v3 - a[j]) / mod(next[0] - a[0], loopSeconds);
+    values.push((mix(a[j], b[j], smooth(k)) + k * (1-k) * ((1-k)*m0 - k*m1)) * rad);
+  }
+  return values;
+}
+function rig(pos, t) {
+  const values = keyPose(t);
+  const [body, chin] = values;
+  const legs = [values.slice(2,5), values.slice(5,8)];
+  const free = {shoulder: point(-11,-79), upper: values[8], bend: values[9]};
+  const shoulder = point(18,-82);
+  const goal = turn(point(pos.nextAnchor.x - pos.x, pos.nextAnchor.y - pos.y), -body);
+  const bearing = atan2(goal.x - shoulder.x, goal.y - shoulder.y);
+  const lock = pos.tethered ? 1 : max(1 - ramp(2.4, 2.71, pos.phase), ramp(4.65, 4.99, pos.phase));
+  const armBend = values[11];
+  const pull = bearing - armBend * .5 - 26 * rad;
+  const diff = atan2(sin(pull - values[10]), cos(pull - values[10]));
+  // The arm follows the old anchor for a fraction of a second after letting go.
+  const old = turn(point(pos.nextAnchor.x - stepLength - pos.x, pos.nextAnchor.y - pos.y), -body);
+  const last = atan2(old.x - shoulder.x, old.y - shoulder.y) - armBend * .5 - 26 * rad;
+  const oldDiff = atan2(sin(last - values[10]), cos(last - values[10]));
+  const upper = values[10] + lock * ((!pos.tethered && pos.phase < 3) ? oldDiff : diff);
+  const lift = {shoulder, upper, bend: armBend};
+  const elbow = plus(shoulder, relative(0, 57, -upper));
+  const hand = plus(elbow, relative(0, 60, -upper - armBend));
+  return {body, chin, legs, free, lift, hand: turn(hand, body)};
+}
+
+// The mask, shoulder panels, chest mark and boot seams are drawn from the
+// uploaded trailer reference. The two palettes describe the same suit in sun and shade.
+const daylight = {
+  red:'#ec3039', shade:'#a3142e', light:'#ff755a', blue:'#5298ef',
+  cool:'#2854a3', tint:'#8ad0ff', eye:'#fffdf1', web:'#321326'
+};
+const evening = {
+  red:'#c7122c', shade:'#760c25', light:'#f74446', blue:'#3867c4',
+  cool:'#1e3477', tint:'#729ce3', eye:'#d5e5ff', web:'#190e21'
+};
+let suit = daylight;
+const outline = '#0b0a19';
+function clipShape(d) {
+  if (!paths.has(d)) paths.set(d,new Path2D(d));
+  pen.save();
+  pen.clip(paths.get(d));
+}
+// The grid bends around the cylinder of the arm or boot. Draw it in local
+// coordinates so the web lines turn with the wrist, elbow and ankle.
+function weave(d,x,y,w,h,columns,rows,weight=.53) {
+  clipShape(d);
+  const mesh = new Path2D();
+  for (let j=0;j<=columns;j++) {
+    const u = j/columns, left = x + w * (.5-.48*cos(u*PI));
+    mesh.moveTo(left,y);
+    mesh.quadraticCurveTo(left+(u-.5)*w*.36,y+.42*h,left+( .5-u)*w*.23,y+h);
+  }
+  for (let j=0;j<=rows;j++) {
+    const top = y + h*j/rows;
+    mesh.moveTo(x,top);
+    mesh.quadraticCurveTo(x+w*.5,top+w*.21,x+w,top);
+  }
+  finish(mesh,null,suit.web,weight);
+  end();
+}
+function spiderMark(x,y,scale,color) {
+  place(x,y,0,scale);
+  oval(0,1.3,3.8,5.2,color);
+  disk(0,-3.3,2.7,color);
+  for (const sign of [-1,1]) {
+    place(0,0,0,sign,1);
+    shape('M1 -4 L4 -5 L6 -9 L5 -4 L2 -2 M2 -2 L6 -3 L9 -7 L7 -2 L2 0 M2 0 L6 1 L8 6 L5 2 L2 1 M2 2 L5 4 L5 9 L4 5 L1 3',color,color,.86);
+    end();
+  }
+  end();
+}
+function mask(yaw,alert) {
+  const d = 'M0 -29 C14 -29 20.5 -20 20.4 -6 C20 7 15 18 9 23 Q5 27 0 27 Q-7 27 -12 20 Q-20 10 -20.6 -6 C-21 -22 -12 -29 0 -29Z';
+  shape(d,suit.red,outline,1.36);
+  clipShape(d);
+  shape('M-25 -25 Q-18 -26 -7 -28 Q-22 -17 -14 5 L-10 12 Q-6 21 5 23 L14 19 L6 30 L-23 27Z',suit.shade);
+  shape('M-15 -25 Q3 -34 17 -20 L21 -9 Q14 -30 -15 -25Z M20 -9 Q20 6 14 10 L18 2Z',suit.light);
+  // Rotate the mask pattern around the head, keeping its outer silhouette fixed.
+  function front(x,y) {
+    return point(x + yaw * 11.6 * (1-(x/21)**2-(y/31)**2),y + yaw * .058 * x);
+  }
+  const rays = [
+    [0,-32],[14,-29],[22,-17],[23,-3],[22,9],[17,22],[8,28],
+    [0,30],[-8,28],[-17,22],[-22,9],[-23,-3],[-22,-17],[-14,-29]
+  ];
+  const rings = [.135,.355,.595,.838,1.04];
+  const mesh = new Path2D();
+  function webPoint(ray,r) { return front(ray[0]*r, mix(2,ray[1],r)) }
+  for (const ray of rays) {
+    const p0 = webPoint(ray,.13);
+    mesh.moveTo(p0.x,p0.y);
+    for (let j=1;j<=9;j++) {
+      const p=webPoint(ray,.13 + j*.103);
+      mesh.lineTo(p.x,p.y);
+    }
+  }
+  for (const r of rings) {
+    const p0 = webPoint(rays[0],r);
+    mesh.moveTo(p0.x,p0.y);
+    for (let i=0;i<rays.length;i++) {
+      const a = rays[i], b = rays[(i+1)%rays.length];
+      const p = webPoint(b,r);
+      const mid = webPoint([(a[0]+b[0])/2,(a[1]+b[1])/2],r*.94);
+      mesh.quadraticCurveTo(mid.x,mid.y,p.x,p.y);
+    }
+  }
+  finish(mesh,null,suit.web,.55);
+  // White lenses in black rims. Eyelids narrow as Peter focuses on the next roof.
+  for (const sign of [-1,1]) {
+    function eyeShape(inner) {
+      const rim = inner ? 1 : 0;
+      const path = new Path2D();
+      function e(x,y) {
+        const p = front(x * sign, (y-3) * alert + 3);
+        return [p.x,p.y];
+      }
+      path.moveTo(...e(1.7 + rim*1.6,2.5));
+      path.bezierCurveTo(...e(6,-1 + rim*2),...e(13,-6+rim*3.4),...e(18.4-rim*2.1,-10 + rim*5.2));
+      path.bezierCurveTo(...e(20-rim*2,3),...e(15,11-rim*3.2),...e(10,9-rim*2));
+      path.quadraticCurveTo(...e(5,8-rim*2.5),...e(1.7 + rim*1.6,2.5));
+      path.closePath();
+      return path;
+    }
+    finish(eyeShape(false),'#070713',outline,.55);
+    finish(eyeShape(true),suit.eye);
+    const p = front(sign*10,3.1);
+    if (alert>.81) oval(p.x,p.y,2.8,1.45,'#ffffff8e',null,0,-.4*sign);
+  }
+  end();
+  shape(d,null,outline,.93);
+}
+function chest() {
+  const silhouette = 'M-17 -91 Q-7 -94 -3 -101 L-2 -119 L18 -120 L19 -102 Q21 -96 30 -91 Q39 -86 36 -70 L29 -54 Q22 -36 23 -19 L25 -10 L15 4 L-6 10 L-22 4 L-23 -22 L-22 -34 L-28 -49 L-33 -68 Q-37 -85 -17 -91Z';
+  shape(silhouette,suit.blue,outline,1.65);
+  shape('M-29 -77 L-11 -67 L-1 -51 L-10 -52 L-2 -43 L-9 -44 L-16 -23 L-10 -7 L-22 -9 L-22 -38 L-29 -54Z',suit.cool);
+  shape('M30 -81 L35 -74 L23 -44 L20 -48 L24 -56Z M-18 -46 L-7 -42 L-16 -42Z',suit.tint);
+  const red = 'M-32 -73 Q-37 -86 -17 -91 Q-8 -93 -3 -101 L-2 -119 L18 -120 L19 -102 Q22 -96 30 -91 Q38 -87 36 -71 L29 -64 L20 -57 L16 -26 L23 -31 L24 -17 L8 -5 L-23 -15 L-23 -27 L-3 -23 L-2 -54 Q-15 -60 -20 -77Z';
+  shape(red,suit.red,outline,.83);
+  clipShape(red);
+  shape('M-34 -80 L-25 -73 L-19 -84 L-5 -81 L0 -74 L-6 -68 Q1 -58 12 -58 L17 -51 L5 -53 L3 -34 L6 -29 L1 -22 L-17 -21 L-21 -10 L-10 0 L-42 -2Z',suit.shade);
+  shape('M-4 -99 L-2 -115 L18 -111 L21 -101 L16 -95 L4 -95Z',outline);
+  shape('M27 -92 L35 -88 L39 -72 L33 -74Z M23 -83 L17 -84 L15 -80Z',suit.light);
+  // Radial lines from the collarbone through the shoulder and abdominal panels.
+  shape('M8 -125 Q8 -91 13 -74 L10 -55 L8 -4 M1 -120 L1 -99 L-4 -82 L1 -68 L4 -55 L2 -6 M14 -118 L15 -95 L21 -83 L19 -66 L16 -56 L14 -9 M-1 -102 L-12 -89 L-26 -80 M-5 -95 L-3 -70 L-10 -52 M19 -102 L30 -84 L28 -53 M-24 -94 Q-7 -90 8 -91 L31 -95 M-35 -86 L-4 -85 L12 -83 L31 -87 L38 -86 M-35 -76 L-24 -79 L-8 -75 L13 -73 L30 -77 L38 -79 M-30 -64 L-2 -64 L11 -62 L26 -66 L35 -71 M-6 -56 L10 -52 L24 -56 M-9 -46 L10 -43 L21 -47 M-8 -36 L9 -34 L20 -38 M-23 -27 L8 -21 L25 -32 M-24 -21 L8 -13 L26 -24 M-15 -30 L-14 -7 M-6 -28 L-5 -10 M20 -35 L21 -11',null,suit.web,.64);
+  shape('M-18 -104 Q6 -93 27 -101 M-11 -110 Q8 -99 24 -106',null,suit.web,.64);
+  end();
+  shape('M-9 -54 Q-2 -51 1 -47 L-3 -53Z M21 -52 L31 -60 L28 -54Z M-18 -43 L-10 -38 L-16 -39 L-12 -36Z M22 -38 L18 -33 L22 -35Z M-21 -32 L-14 -27 L-20 -29Z',outline);
+  shape('M-20 -63 Q-4 -54 8 -54 M11 -54 L18 -56 M11 -87 L14 -81 M22 -32 L19 -29',null,outline,.81);
+  spiderMark(11,-71,.88,'#050611');
+}
+
+function leg(angles, far) {
+  const [thigh,bend,toe] = angles;
+  const mid = far ? suit.cool : suit.blue;
+  place(far ? 6 : -6,-2,-thigh);
+  shape('M-16 -2 Q-15 -15 2 -15 Q16 -13 17 2 C17 16 19 29 13 44 L9 57 L10 67 Q7 75 0 75 Q-10 75 -10 67 L-10 55 Q-19 35 -17 13Z',mid,outline,1.58);
+  shape('M-15 -6 L-8 -8 L-10 4 Q-14 19 -8 36 L-6 56 L0 68 L-7 69 L-10 52 Q-17 33 -16 18Z',far ? '#19234a' : suit.cool);
+  shape('M10 1 Q18 18 13 33 L12 23Z M11 39 L8 55 L6 49Z',far ? suit.blue : suit.tint);
+  shape('M-8 9 Q-3 6 -1 -4 M-12 8 Q-9 10 -7 18 M-10 45 L-7 53 M10 46 L7 54',null,outline,.64);
+  shape('M-12 18 L-7 7 L-8 14Z M-9 47 L-6 55 L-8 53Z',outline);
+  place(0,68,bend);
+  shape('M-9 -4 L-5 -9 L5 -8 Q11 -3 8 11 C9 24 6 36 5 50 L6 65 L-6 66 L-7 50 Q-15 28 -12 18 L-9 8Z',mid,outline,1.6);
+  shape('M-8 -6 L-1 -5 L-5 2 L-5 9 L-1 14 L-4 28 L-5 41 L-9 32 L-11 20 L-7 6Z',far ? '#19234a' : suit.cool);
+  shape('M8 -2 Q11 9 2 14 L7 5Z M5 16 L6 29 L3 33Z',far ? suit.blue : suit.tint);
+  shape('M-8 -7 L-3 -8 L1 -7 M-9 8 L-7 14 M6 1 L4 7 M-8 20 L-9 27',null,outline,.72);
+  const shin = 'M-12 27 Q-4 23 8 26 L6 42 L6 64 L-6 67 L-8 47Z';
+  shape(shin,far ? suit.shade : suit.red,outline,1.16);
+  shape('M-11 28 L-7 29 L-3 50 L-3 62 L-6 65 L-7 44Z',suit.shade);
+  weave(shin,-13,23,23,47,5,7);
+  place(0,67,toe);
+  const boot = 'M-7 -5 Q-1 -7 6 -6 L11 0 Q15 4 25 6 Q30 8 29 12 Q28 15 23 15 L12 15 Q7 14 2 13 L-6 14 Q-11 13 -10 8Z';
+  shape(boot,far ? suit.shade : suit.red,outline,1.33);
+  shape('M-9 6 L-6 2 L-5 7 L10 11 L24 14 L3 12 L-8 13Z',suit.shade);
+  weave(boot,-10,-7,42,24,7,5,.55);
+  shape('M-9 10 Q-6 12 0 11 Q13 14 28 11 L28 14 L23 15 L12 15 L2 13 L-7 14Z',suit.cool,outline,.92);
+  end(); end(); end();
+}
+function glove(closed) {
+  if (closed) {
+    const fist = 'M-6 -5 L5 -5 L9 7 L8 14 L3 17 L-7 16 L-10 10Z';
+    shape(fist,suit.red,outline,1.25);
+    shape('M-9 6 L-6 5 L-2 10 L7 7 L8 13 L3 16 L-6 16 L-9 13Z',suit.shade);
+    weave(fist,-11,-6,22,25,5,5,.46);
+    shape('M-8 7 L-3 10 L2 8 L1 5 L-3 4 L-4 1 M-3 10 L-3 15 M1 9 L1 16 M4 8 L5 15',null,outline,.78);
+  } else {
+    const hand = 'M-6 -5 L6 -5 L8 2 L14 8 L15 12 Q14 14 12 12 L8 9 L11 18 L11 23 Q10 26 8 23 L5 15 L6 25 Q6 27 3 26 L1 15 L1 25 Q0 27 -2 25 L-4 14 L-6 21 Q-8 23 -9 20 L-8 10 L-9 4Z';
+    shape(hand,suit.red,outline,1.19);
+    shape('M-8 3 L-1 10 L7 8 L4 14 L0 12 L-7 14Z',suit.shade);
+    weave(hand,-10,-7,26,34,6,8,.49);
+    shape('M-7 11 L-5 9 M1 15 L0 11 M6 15 L5 12 M8 8 L6 5',null,outline,.6);
+  }
+}
+function arm(joint, far, closed) {
+  const {shoulder, upper, bend} = joint;
+  place(shoulder.x,shoulder.y,-upper);
+  const main = far ? suit.cool : suit.blue;
+  const scarlet = far ? suit.shade : suit.red;
+  const upperShape = 'M-13 1 Q-11 -13 0 -12 Q13 -12 14 3 L12 15 Q14 27 11 35 L7 49 L8 57 L3 62 L-7 61 L-8 51 L-13 34 Q-15 25 -12 17Z';
+  shape(upperShape,main,outline,1.45);
+  shape('M-10 7 L-3 12 L-5 27 L1 39 L-6 36 L-6 55 L-11 36 L-12 26Z',far ? '#101d43' : suit.cool);
+  const stripe = 'M-13 2 Q-12 -12 0 -12 Q12 -13 14 3 L13 10 Q6 4 -1 9 L-5 16 L-5 28 L-3 44 L-6 55 L-10 42 L-13 33 L-12 16Z';
+  shape(stripe,scarlet,outline,.89);
+  weave(stripe,-14,-13,29,69,6,11,.59);
+  shape('M6 -9 Q13 -5 13 4 L11 3Z',far ? suit.red : suit.light);
+  shape('M7 15 L10 23 L10 33 L7 38 L9 26Z',far ? suit.blue : suit.tint);
+  shape('M-5 16 L-2 20 L-4 19 L-1 24Z M9 40 L5 44 L8 43Z M-5 36 L1 42 L-4 40Z',outline);
+  place(0,57,-bend);
+  shape('M-7 -3 Q-4 -9 4 -7 L8 -3 Q14 8 10 18 L7 33 L6 51 L-6 51 L-7 33 L-10 11Z',main,outline,1.39);
+  const forearm = 'M-10 15 Q-2 11 11 16 L8 29 L6 51 L-6 51 L-8 34Z';
+  shape(forearm,scarlet,outline,1.06);
+  shape('M-9 16 L-5 17 L-2 40 L-5 49Z',suit.shade);
+  weave(forearm,-12,12,24,43,5,7);
+  shape('M-7 -1 L-3 1 L0 -1 M7 4 L9 10 M-8 6 L-5 10',null,outline,.71);
+  place(0,50,closed ? 0 : .14);
+  glove(closed);
+  end(); end(); end();
+}
+function drawCharacter(pos,pose,t) {
+  place(0,0,pose.body);
+  arm(pose.lift,true,pose.fists || pos.tethered || pos.phase > 4.68 || pos.phase < 2.47);
+  leg(pose.legs[0],true);
+  chest();
+  place(11,-123,pose.chin);
+  mask(pose.yaw ?? (.66 + .19*sin(2*t)),pose.alert ?? .91);
+  end();
+  leg(pose.legs[1],false);
+  arm(pose.free,false,pose.fists || (t>7.7 && t<9.03));
+  end();
+}
+
+function drawHero(pos, cam, t) {
+  const pose = rig(pos,t);
+  place(cam.x, cam.y, cam.roll, cam.zoom);
+  drawThread(pos, pose, t);
+  drawCharacter(pos, pose, t);
+  end();
+}
+
+// Original score. Generate a stereo buffer once with Web Audio. All cue times
+// below are beats, so the music, camera cuts and line catches use one clock.
+async function makeScore() {
+  const hz = 44100, frames = duration * hz;
+  const music = new AudioBuffer({length:frames,sampleRate:hz,numberOfChannels:2});
+  const left = music.getChannelData(0), right = music.getChannelData(1);
+  const echoL = new Float32Array(frames), echoR = new Float32Array(frames);
+  const random = seeded(355);
+  function pitch(key) { return 440 * 2 ** ((key - 69) / 12) }
+  // Mix each voice straight into the two channels. This avoids scheduling a
+  // large graph of silent oscillators while the cover is on screen.
+  function voice(at, length, waveform, start, finish, volume, attack = .005, pan = 0, send = false) {
+    const from = Math.round(at * beat * hz);
+    const n = min(Math.round(length*hz), frames-from);
+    const noise = waveform==='noise';
+    const triangle = waveform==='triangle';
+    const glide = max(1, floor(n * (noise ? .92 : .42)));
+    const ratio = (finish/start)**(1/glide);
+    const peak = max(1, floor(attack*hz));
+    const tail = (.00005/volume)**(1/max(1,n-peak));
+    const l = cos((1+pan)*PI/4), r = sin((1+pan)*PI/4);
+    let phase = 0, frequency = start, env = volume;
+    let a=0,b=0,c=0,x1=0,x2=0,y1=0,y2=0;
+    for (let i=0;i<n;i++) {
+      let sample;
+      if (noise) {
+        // A swept band-pass for the wind, snares and web attacks.
+        if ((i&31)===0) {
+          const angle = TAU*frequency/hz;
+          const alpha = sin(angle)/1.68;
+          a = alpha/(1+alpha);
+          b = 2*cos(angle)/(1+alpha);
+          c = (1-alpha)/(1+alpha);
+        }
+        const noiseSample = random(-1,1);
+        sample = a*(noiseSample-x2) + b*y1 - c*y2;
+        x2=x1; x1=noiseSample; y2=y1; y1=sample;
+      } else {
+        sample = triangle ? 1-4*abs(phase-.5) : sin(TAU*phase);
+        phase += frequency/hz;
+        if (phase>=1) phase-=1;
+      }
+      if (i<glide) frequency*=ratio;
+      if (i>peak) env*=tail;
+      sample*=i<peak ? env*i/peak : env;
+      const j = from+i;
+      left[j]+=sample*l;
+      right[j]+=sample*r;
+      if (send) { echoL[j]+=sample*l; echoR[j]+=sample*r }
+    }
+  }
+
+  function kick(b, power = 1) {
+    voice(b,.39,'sine',148,43,.66 * power,.003);
+    voice(b,.085,'triangle',179,58,.28 * power,.002);
+    voice(b,.032,'noise',2500,880,.17 * power,.002);
+  }
+  function snare(b, power = 1) {
+    voice(b,.185,'sine',225,155,.16 * power);
+    voice(b,.29,'noise',3600,1000,.37 * power,.002,-.09);
+    voice(b + .026,.18,'noise',5600,2600,.17 * power,.003,.19,true);
+  }
+  function chime(b, key, level, pan, length = 1.15) {
+    const f = pitch(key);
+    voice(b,length,'triangle',f,f,level,.014,pan,true);
+    voice(b,length * .85,'sine',f * 1.004,f,level * .52,.015,-pan,true);
+    voice(b,length * .39,'sine',f * 2,f * 2,level * .22,.009,pan);
+  }
+  function gust(b, seconds, level, pan) {
+    voice(b,seconds,'noise',270,3400,level,seconds * .7,pan);
+    voice(b,seconds,'noise',118,470,level * 1.4,seconds * .74,-pan);
+  }
+  function twang(b, pan) {
+    voice(b,.22,'noise',6700,380,.33,.007,pan);
+    voice(b,.15,'triangle',1450,190,.11,.004,pan,true);
+    voice(b+.03,.55,'sine',580,146,.115,.008,-pan,true);
+  }
+  function impact(b) {
+    kick(b,1.08);
+    voice(b,1.52,'sine',67,31,.38,.015);
+    voice(b,.86,'noise',490,88,.43,.01);
+    voice(b,1.14,'noise',7900,950,.2,.04,.22,true);
+  }
+
+  // Three bars per shot. A quiet opening, two breakbeats, a half-time dive
+  // and a sustained final chord. Each row gives the bass and three upper notes.
+  const harmony = [
+    [38,57,62,65],[34,53,57,62],[36,55,60,64],
+    [38,53,57,64],[41,57,60,65],[36,55,60,64],
+    [34,53,57,62],[33,52,55,60],[36,55,60,64],
+    [38,53,57,62],[34,53,57,62],[36,55,60,64],
+    [38,57,62,65],[34,53,57,62],[38,57,62,65]
+  ];
+  harmony.forEach(([root,a,c,d], bar) => {
+    const b = bar * 4;
+    const run = (bar >= 3 && bar <= 5) || (bar >= 9 && bar <= 11);
+    const last = bar === 14;
+    for (const [i,n] of [a,c,d].entries()) {
+      const f = pitch(n);
+      voice(b,2.88,'triangle',f,f,.049,.46,-.56 + i * .56,true);
+      voice(b,2.92,'sine',f * .498,f * .498,.077,.59,.56 - i * .56);
+    }
+    const pattern = run ? [0,.75,1.5,2,2.75,3.5] : last ? [0] : [0,2.5];
+    for (const count of pattern) {
+      const f = pitch(root + (count === 2.75 ? 7 : 0));
+      const decay = run ? .55 : 1.67;
+      voice(b+count,decay,'sine',f,f,run ? .25 : .16,.022);
+      voice(b+count,decay * .82,'triangle',f*.5,f*.5,.148,.019);
+    }
+    const patternNotes = [a,d,c,a+12,d,c+12,d,c];
+    for (let i = 0; i < 8; i++) {
+      if (!run && i % 3 !== 0 || last && i > 0) continue;
+      const offbeat = i % 2 === 1;
+      chime(b + i * .5,patternNotes[i] + (bar < 3 ? 12 : 0),offbeat ? .049 : .075,offbeat ? -.48 : .45);
+    }
+    if (run) {
+      for (const k of [0,1.5,2.75]) kick(b+k,k === 0 ? 1 : .79);
+      snare(b+1); snare(b+3);
+      if (bar % 3 === 1) snare(b+3.75,.4);
+    } else if (bar > 0 && !last) {
+      if (bar !== 12) kick(b,.78);
+      if (bar > 1) snare(b+2,.65);
+    }
+    if (bar < 2 || last) return;
+    for (let step = 0; step < 16; step++) {
+      if (!run && step % 2 === 1) continue;
+      const accent = step % 4 === 2;
+      voice(b + step * .25,accent ? .16 : .073,'noise',10600,7000,
+            accent ? .1 : .04,.003,step % 2 ? .33 : -.34);
+    }
+  });
+  // Syncopated top line, answered an octave up in the second swing.
+  for (const b of [12,36]) {
+    const notes = [[0,69],[1.5,72],[2,74],[3.5,76],[4,77],[5.5,74],[6.5,72],[8,67],[9,69],[10.5,72]];
+    for (const [offset,n] of notes) {
+      chime(b + offset,n,.104,.14,1.25);
+      if (b === 36) chime(b + offset + .02,n + 12,.039,-.2,.72);
+    }
+  }
+  for (const b of [1,5,9,13,17,21,25,29,33,37,41,45,49,53]) {
+    voice(b - 1,2.75,'noise',150,340,.044,.85,sin(b)*.6);
+  }
+  for (const b of [12,24,36,48,56]) gust(b-3,1.52,.118,.24);
+  for (const b of [0,24,49,56]) impact(b);
+  for (const b of [11,22.95,28,34]) twang(b, b === 28 ? -.63 : .61);
+  for (const b of [10,15,18,26,32,39,42,47]) gust(b-1,.88,.15,sin(b)*.63);
+  chime(2,86,.092,-.46);
+  chime(2.5,81,.082,.39);
+  for (const b of [11.5,15,35.5,39,46.5]) {
+    voice(b,.56,'noise',6000,320,.27,.005,.12,true);
+    voice(b,.59,'sine',190,53,.28,.009);
+  }
+  for (let i = 0; i < 7; i++) chime(54 + i / 4,[62,65,69,72,74,77,81][i],.088,i/6-.5,.8);
+  for (const n of [50,57,62,65,69,76]) chime(56,n,.12,.17,2.05);
+  const delay = Math.round(.75 * beat * hz);
+  for (const [wave,echo] of [[left,echoL],[right,echoR]]) {
+    let filtered = 0;
+    for (let i=0;i<frames;i++) {
+      if (i>=delay) filtered += .29*(echo[i-delay]-filtered);
+      echo[i] += .265*filtered;
+      const fade = min(1,(frames-i)/(.8*hz));
+      wave[i] = .94 * Math.tanh(1.04 * fade * (wave[i] + .265*filtered));
+    }
+  }
+  return music;
+}
+
+
+// The line is a braided curve while it uncoils. Tension pulls it straight.
+function thread(start, target, progress, slack, width, time) {
+  const dx = target.x - start.x, dy = target.y - start.y;
+  const length = Math.hypot(dx,dy) * progress;
+  if (length < 1) return;
+  place(start.x,start.y,atan2(dy,dx));
+  const strands = [[],[],[]];
+  const count = min(170,Math.ceil(length / 6));
+  const spacing = length / count;
+  for (let i = 0; i <= count; i++) {
+    const x = spacing * i;
+    const q = i / count;
+    const y = slack * sin(PI * q) * (sin(q * 22 - time * 10) * .27 + .65);
+    const twist = (2.85 + slack * .053) * sin(x * .063 - time * 10) * min(1,x/26);
+    strands[0].push(x, y);
+    strands[1].push(x, y + twist);
+    strands[2].push(x, y - twist * .7);
+  }
+  polygon(strands[0],null,'#cefaff24',width * 4.5,false);
+  polygon(strands[0],null,'#46516c',width * 1.84,false);
+  polygon(strands[0],null,'#dcf3ff',width * 1.35,false);
+  polygon(strands[0],null,'#fffeef',width * .71,false);
+  polygon(strands[1],null,'#c8e7f2',width * .38,false);
+  polygon(strands[2],null,'#f9ffff',width * .27,false);
+  for (let i = 6; i < count; i+=9) {
+    const x = i * spacing;
+    line(x,strands[1][2*i+1],x+4,strands[2][2*i+1],'#cffefb',width * .31);
+  }
+  if (progress < 1) {
+    halo(length,0,width * 11,'#57fff8ee','#4ffbff00');
+    sparkle(length,0,width * 7,'#fffdec');
+  }
+  end();
+}
+function burst(x,y,size,power,seed = 158) {
+  if (power < .002) return;
+  const rng = seeded(seed);
+  place(x,y,0,size);
+  pen.globalAlpha *= power;
+  halo(0,0,72,'#56f7ffbf','#56f7ff00');
+  for (let i = 0; i < 13; i++) {
+    place(0,0,rng(0,TAU));
+    const s = rng(9,22) + (1-power)*48;
+    polygon([s,-1,s + rng(12,48),-3,s+9,1],i%3 ? '#fffae7' : '#44fff2');
+    end();
+  }
+  sparkle(0,0,44,'#ecffff');
+  end();
+}
+function drawThread(pos, pose, t) {
+  let anchorX = pos.nextAnchor.x - pos.x;
+  const anchorY = pos.nextAnchor.y - pos.y;
+  let start = pose.hand;
+  if (pos.tethered) {
+    thread(start, point(anchorX,anchorY), 1, 0, 2.55,t);
+    burst(start.x,start.y,.78,1-ramp(0,.29,pos.phase));
+  } else if (pos.phase > 4.55) {
+    const launch = clamp((pos.phase - 4.55)/.27);
+    thread(start,point(anchorX,anchorY),launch,75*(1-ramp(4.7,5,pos.phase)),2.55,t);
+    burst(start.x,start.y,1,1-ramp(4.55,4.87,pos.phase));
+  } else if (pos.phase < 2.92) {
+    const pulled = ramp(2.4,2.95,pos.phase);
+    anchorX -= stepLength;
+    const release = trajectory(pos.lap * 5 + 2.4);
+    const loose = rig(release,pos.lap * 5 + 2.4).hand;
+    start = point(mix(loose.x + release.x - pos.x,anchorX,pulled),
+                  mix(loose.y + release.y - pos.y,anchorY,pulled));
+    thread(start,point(anchorX,anchorY),1,170 * sin(pulled*PI),2.8,t);
+    burst(start.x,start.y,.63,1-ramp(2.4,2.57,pos.phase));
+  }
+}
+function streaks(time, amount, angle, night = false) {
+  if (amount < .02) return;
+  const rng = seeded(91);
+  place(800,450,angle);
+  const light = night ? '#66fcff' : '#ffeb97';
+  for (let i = 0; i < 88; i++) {
+    const speed = rng(1400,3000), u = rng(0,2600), y = rng(-940,940);
+    const x = 1300 - mod(u + time * speed,2600);
+    const width = rng(40,380)*amount;
+    pen.globalAlpha = amount * rng(.16,.76) * ramp(130,460,abs(y));
+    polygon([x,y,x-width,y-1,x-width*.12,y+rng(.7,3)], i%2 ? light : '#ffffff');
+  }
+  end();
+}
+function sparks(time, night) {
+  const rng = seeded(6332);
+  for (let i = 0; i < 63; i++) {
+    const x = 1680 - mod(rng(0,1760) + rng(75,416)*time,1760);
+    const y = mod(rng(-180,910) - time*rng(4,39),1040)-70;
+    const size = rng(.8,2.8);
+    const bright = .3 + .3*cos(time * 4 + i * 7);
+    pen.globalAlpha = bright;
+    if (i%7===0) sparkle(x,y,7,night ? '#42f7fb' : '#fffda7');
+    else oval(x,y,size*1.6,size*.7, night ? '#9cdfff' : '#fff6aa');
+  }
+  pen.globalAlpha = 1;
+}
+
+// Shot 3. A perspective street built from world-space boxes. The two web
+// attachment points use the same camera projection as the buildings.
+const blocks = [];
+for (let i = 0; i < 32; i++) {
+  for (const sign of [-1,1]) {
+    const rng = seeded(32 * (i+3) ** 2 + sign * 1789);
+    const lights = ['#ffb65f','#a6d9fc','#fdd480','#95b6e4','#ffe099'];
+    const z = i * 58;
+    const windows = [];
+    const h = floor(rng(22,52));
+    for (let floorNo = 0; floorNo < h; floorNo++) windows.push(floor(rng(1,1024)));
+    blocks.push({sign, z, x:sign*rng(28,48), y: -h * 5, length:rng(38,56),
+                 accent:lights[floor(rng(0,lights.length))], windows, id:i});
+  }
+}
+function drawAvenue(seconds) {
+  const u = seconds / sceneSeconds;
+  const eyeZ = 84 * seconds + 6 * seconds ** 2;
+  const eyeY = -156 + 83 * ramp(-.6,2.4,seconds) + 55 * ramp(1.6,4.1,seconds)
+                   - 118 * ramp(4.2,6.3,seconds);
+  const eyeX = -10 * sin(TAU*u - 1.6);
+  const horizon = -420 + 771 * ramp(-1,2.8,seconds) + 440 * ramp(4.16,6.18,seconds);
+  const bank = -.22 * cos(u * 3 * PI) + .16 * sin(2 * PI * u) + .14 * sin(u * PI * 5);
+  const focal = 675 + 130 * sin(PI*u);
+  const center = 800 + 77 * sin(TAU*u);
+  function project(x,y,z) {
+    const d = focal / max(4,z - eyeZ);
+    return point(center + (x-eyeX)*d,horizon + (y-eyeY)*d);
+  }
+  function flat(x1,x2,y,z1,z2,color) {
+    const a = project(x1,y,z1), b = project(x1,y,z2);
+    const c = project(x2,y,z2), d = project(x2,y,z1);
+    polygon([a.x,a.y,b.x,b.y,c.x,c.y,d.x,d.y],color);
+  }
+  function building(block) {
+    const {x,y,z,sign,accent,windows,length,id} = block;
+    const far = z + length, near = max(z, eyeZ + 5), span = sign * 64;
+    const dim = ramp(125,790,near - eyeZ);
+    const left = project(x,0,near), right = project(x,0,far);
+    const top = project(x,y,near), topFar = project(x,y,far);
+    const base = id%3===0 ? '#152e52' : '#152646';
+    const side = id%2===0 ? '#101e3b' : '#0a1429';
+    // The top and base lines of a facade converge at the vanishing point.
+    function stripe(height, thickness, color, start=0, stop=1, batch=null) {
+      const px = mix(left.x,right.x,start), qx = mix(left.x,right.x,stop);
+      const py = horizon + (mix(left.y,right.y,start)-horizon)*(height-eyeY)/(-eyeY);
+      const qy = horizon + (mix(left.y,right.y,stop)-horizon)*(height-eyeY)/(-eyeY);
+      const wh = thickness / -eyeY;
+      const path = batch || new Path2D();
+      path.moveTo(px,py);
+      path.lineTo(qx,qy);
+      path.lineTo(qx,qy + wh * (mix(left.y,right.y,stop)-horizon));
+      path.lineTo(px,py + wh * (mix(left.y,right.y,start)-horizon));
+      path.closePath();
+      if (!batch) finish(path,color);
+    }
+    const fade = 'rgba(74,113,161,' + dim * .87 + ')';
+    if (eyeY < y) {
+      flat(x,x+span,y,near,far,'#9154a6');
+      flat(x+sign*3,x+span,y,near+3,far-4,'#463573');
+      flat(x+sign*8,x+sign*19,y,near+6,far-18,'#251d53');
+      flat(x+sign*2,x+sign*2.7,y,near,far,accent);
+    }
+    stripe(y,-y,base);
+    const unit = focal / (near - eyeZ);
+    const outer = project(x+span,y,near);
+    const faceWidth = span * unit;
+    box(top.x,top.y,faceWidth,left.y-top.y,side);
+    const maxRows = min(windows.length, floor((850* (near - eyeZ) / focal - eyeY)/5)+3);
+    const minRow = max(0, floor((-eyeY-1700*(far-eyeZ)/focal)/5));
+    const density = unit > 4 ? 1 : 2;
+    const windowsLit = new Path2D(), windowsDim = new Path2D();
+    for (let row = minRow; row < maxRows; row += density) {
+      const a = -(row + 1)*5, mask = windows[row];
+      const yAt = horizon + (a - eyeY)*unit;
+      if (row % 5 === 0) stripe(a,.47,'#495577');
+      if (abs(left.x - 800) < 1100 && yAt > -520 && yAt < 1410) {
+        for (let col = 0; col < 9; col++) {
+          const lit = mask & (1<<col);
+          if (!lit && unit < 3) continue;
+          const xt = left.x + (col+.16)*faceWidth/9;
+          if (xt < -410 || xt > 2010) continue;
+          pen.globalAlpha = lit ? (col%4===0 ? .8 : .47) : .14;
+          box(xt,yAt,faceWidth*.077,unit * 2.45,lit ? accent : '#89b2cd');
+        }
+        pen.globalAlpha = 1;
+      }
+      if (abs(right.x - left.x) < 13) continue;
+      for (let col=0; col<6; col++) {
+        if ((mask & (1 << col)) === 0) continue;
+        const group = (col + row)%5 ? windowsDim : windowsLit;
+        stripe(a,2.4,null,col/6 + .024,col/6 + .144,group);
+      }
+    }
+    finish(windowsDim,'#32739a');
+    finish(windowsLit,accent);
+    // Projected vertical neon rails, shadow lines and parapets.
+    for (const s of [.02,.15,.82,.97]) {
+      const l = mix(left.x,right.x,s), v = mix(top.y,topFar.y,s);
+      const bright = s === .02 || (s === .82 && id%3===1);
+      box(l,v,sign*unit*(bright ? .46 : .68),mix(left.y,right.y,s)-v,bright ? accent : '#0a152e');
+      if (bright && unit > 3) box(l - unit,v,2.3*unit,left.y-v,accent + '21');
+    }
+    if (id%4 === 1) {
+      const topSign = project(x,-74,near);
+      place(topSign.x,topSign.y,0,unit * sign,unit);
+      box(-3,0,8,39,'#231337');
+      box(-2.5,.6,7,37.8,accent);
+      for (let j = 0; j < 5; j++) {
+        polygon([-1,4+j*7,1,6+j*7,3,4+j*7],null,ink,1.45,false);
+      }
+      end();
+    }
+    stripe(y, .75,accent);
+    box(top.x,top.y,faceWidth,unit*.7,accent);
+    stripe(-8, .51, '#77c5e0');
+    stripe(-6, .35, '#eca64b');
+    if (dim > 0) {
+      stripe(y,-y,fade);
+      box(top.x,outer.y,faceWidth,left.y-outer.y,fade);
+    }
+  }
+  place(800,450,bank);
+  pen.translate(-800,-450);
+  box(-600,-600,2800,2100,gradient(horizon-820,horizon+200,[
+    [0,'#071a39'],[.47,'#143054'],[.8,'#3d6180'],[1,'#ffa379']
+  ]));
+  halo(center,horizon-150,330,'#f9ceaf','#f97e8c00');
+  disk(center,horizon-150,84,'#ffdaaa');
+  for (let i=0;i<5;i++) box(center-85,horizon-150+i*13,170,2+i,'#c47782');
+  box(-640,horizon,2880,2500,'#27233e');
+  // Sidewalks and crosswalks slide beneath the viewer.
+  for (const side of [-1,1]) {
+    flat(side*22,side*46,-.25,eyeZ+3,eyeZ+965,'#55556f');
+    flat(side*22,side*22.55,-.28,eyeZ+3,eyeZ+965,'#858497');
+  }
+  flat(-23,23,0,eyeZ+3,eyeZ+980,'#383959');
+  for (let z=112;z<1420;z+=174) {
+    if (z<eyeZ+5 || z>eyeZ+450) continue;
+    for (let x=-21; x<21; x+=3) flat(x,x+1.38,0,z,z+6,'#b0b1bc');
+    flat(-21,21,0,z-1,z-.53,'#8d8b9f');
+  }
+  for (let j=-3;j<=3;j++) {
+    flat(j*7-.08,j*7+.08,0,eyeZ+3,eyeZ+970,j%3===0 ? '#fbb759' : '#747a98');
+  }
+  for (let i=0;i<42;i++) {
+    const z = 12 + mod(19*i-timeAlongLane(i,seconds)-eyeZ,790);
+    const x = (i%2 ? -1 : 1) * (3.4 + (i%3)*7);
+    const color = x<0 ? '#ff4571' : '#ffebb6';
+    const front = eyeZ+z, back = front+9;
+    for (const dx of [-1.12,1.12]) {
+      flat(x+dx-.11,x+dx+.14,-.38,front,back+16,color+'80');
+      flat(x+dx-.29,x+dx+.31,-.68,front,back,color);
+    }
+    const paint = ['#c18335','#2d5189','#864056','#696888','#17243a'][i%5];
+    flat(x-1.65,x+1.65,-1.25,front+.7,back-1,ink);
+    if (z<390) {
+      flat(x-1.49,x+1.49,-1.28,front+1,back-1.2,paint);
+      flat(x-1.41,x+1.41,-1.42,front+2,back-2.6,'#121c38');
+      flat(x-1.29,x+1.29,-1.57,front+3,back-3.7,paint);
+      flat(x-1.29,x+1.29,-1.57,front+2.25,front+2.5,'#99a7ce80');
+    }
+  }
+  for (let i = blocks.length-1;i>=0;i--) {
+    const block = blocks[i];
+    if (block.z+block.length < eyeZ+7 || block.z>eyeZ+840) continue;
+    building(block);
+  }
+  halo(center,horizon-42,380,'#ffa47c51','#ff785b00');
+  end();
+  streakTunnel(seconds,bank);
+  for (const [sign,at,index] of [[-1,2,12],[1,5,26]]) {
+    const pulse = seconds-at;
+    if (pulse < -.55 || pulse > 1) continue;
+    const b = blocks[index + (sign>0 ? 1 : 0)];
+    const p = project(b.x, max(b.y + 5,-127), b.z+10);
+    const target = plus(point(800,450),turn(point(p.x-800,p.y-450),bank));
+    const reach = ramp(-.55,.02,pulse) * (1-ramp(.39,1,pulse));
+    const x = 800 + sign*(660-268*reach), y = 1102-507*reach;
+    if (pulse > 0) {
+      const f = clamp(pulse/.175);
+      thread(point(x,y),target,f,103 * (1-ramp(.06,.41,pulse)),7,pulse);
+      burst(x,y,2,1-ramp(.02,.27,pulse));
+      burst(target.x,target.y,1.86,ramp(.13,.18,pulse)*(1-ramp(.18,.49,pulse)));
+    }
+    place(x,y,sign * (-.68 + .23*reach),-sign*5.7,5.7);
+    perspectiveHand(pulse);
+    end();
+  }
+}
+function timeAlongLane(i,t) { return t * (i%2 ? -19 : 23) }
+function streakTunnel(t,roll) {
+  const rng = seeded(1307);
+  place(800,450,roll);
+  for (let i=0;i<128;i++) {
+    const a = rng(0,TAU);
+    const k = mod(rng() + rng(.43,.88)*t,1);
+    const r = 120 + 920*k*k;
+    place(0,0,a);
+    pen.globalAlpha = .67 * sin(PI*k)**2;
+    polygon([r,0,r*(1+.58*k),rng(.5,3.2),r+33,-.3],i%3 ? '#fce3cc' : '#79f9ff');
+    end();
+  }
+  end();
+}
+function perspectiveHand(pulse) {
+  const shapeArm = 'M-16 5 Q-16 21 -22 31 L-44 100 L49 102 L28 40 Q18 18 16 6Z';
+  shape(shapeArm,suit.red,outline,1.3);
+  shape('M-16 10 Q-19 35 -37 76 L-9 85 Q1 26 15 15 L2 10Z',suit.shade);
+  weave(shapeArm,-43,6,92,102,10,9,.79);
+  shape('M-37 80 L-28 68 Q12 76 41 69 L51 101 L-47 101Z',suit.blue,outline,1.25);
+  shape('M-25 79 L-8 77 L-16 102 L-41 102Z',suit.cool);
+  const palm = 'M-15 9 Q-21 -10 -18 -21 L-10 -27 L15 -24 L20 -10 L16 10 L9 14 L-9 13Z';
+  shape(palm,suit.red,outline,1.5);
+  shape('M-18 -14 L-9 -6 L13 1 L16 7 L8 11 L-10 12Z',suit.shade);
+  weave(palm,-21,-28,41,46,6,6,.68);
+  const tight = ramp(-.15,.055,pulse);
+  for (const [x,y,a,l] of [[-14,-14,-.38,29],[12,-18,.22,38],[16,-6,.97,26]]) {
+    place(x,y,a,.96,l/32);
+    const finger = 'M-4 3 L-5 -14 L-4 -28 Q0 -36 4 -29 L5 -15 L4 1';
+    shape(finger,suit.red,outline,1.32);
+    shape('M-4 -4 L-4 -27 L-1 -17 L0 -1Z',suit.shade);
+    weave(finger,-6,-32,12,39,3,7,.6);
+    end();
+  }
+  for (const sign of [-1,1]) {
+    place(sign*5-1,-21,-sign*.06,1,1-.58*tight);
+    const middle = 'M-5 5 L-5 -13 L-4 -32 Q0 -40 4 -33 L5 -15 L5 3Z';
+    shape(middle,suit.red,outline,1.4);
+    weave(middle,-6,-36,12,40,3,7,.74);
+    end();
+    if (tight > .02) {
+      place(sign*5-1,-23,sign*.066,1,tight);
+      const folded = 'M-5 -4 Q-4 -11 4 -6 L5 9 L4 21 Q0 26 -4 22 L-5 11Z';
+      shape(folded,suit.red,outline,1.4);
+      shape('M-4 -6 L4 -3 L3 4 L-4 7Z',suit.shade);
+      weave(folded,-6,-6,12,32,3,6,.68);
+      end();
+    }
+  }
+  shape('M-16 7 L-9 11 L7 12 L14 10 M-10 3 L-6 7 M10 2 L16 -2',null,outline,.77);
+  if (pulse>0) burst(-2,9,.43,1-ramp(0,.27,pulse));
+}
+
+// Re-light the window patterns at dusk. Keep the outlines common to both shots.
+const moonlight = paint(2520,1660,() => {
+  pen.translate(460,460);
+  const rng = seeded(193);
+  box(-460,-460,2520,1660,gradient(-160,730,[
+    [0,'#060e26'],[.35,'#0d2754'],[.66,'#204570'],[.88,'#4d7097'],[1,'#ed986e']
+  ]));
+  for (let i=0;i<630;i++) {
+    const x=rng(-300,1950), y=rng(-340,601);
+    if (i%24===0) sparkle(x,y,rng(3,10),'#c4fff9');
+    else disk(x,y,rng(.3,1.9),'#b6e2ffb5');
+  }
+  halo(944,362,517,'#3ca8e79b','#50d1ff00');
+  halo(944,362,233,'#a8fdffa8','#d7feff00');
+  disk(944,362,192,'#b1fdff48');
+  disk(944,362,183,'#f3fcdf');
+  disk(944,362,178,gradient(176,560,[[0,'#e4fff5'],[1,'#88dff4']]));
+  for (let i=0;i<43;i++) {
+    const r = rng(4,27), a = rng(0,TAU), d = rng(50,173-r);
+    disk(944 + d*cos(a),362 + d*sin(a), r,'#9cc3fd2b');
+  }
+  for (let i=0;i<34;i++) {
+    const x = rng(-600,1700), y = rng(10,730);
+    const tall = abs(x-783)>360;
+    cloud(x,y,rng(190,730),tall ? rng(12,65) : rng(2,9), '#142e5e79', '#768fba93',rng);
+  }
+  cloud(-160,168,586,90,'#11214a','#224170',rng);
+  cloud(1200,93,742,130,'#112142','#244572',rng);
+  box(-460,-460,2520,1660,skyPrint);
+});
+for (const layer of layers) {
+  const {width,height} = layer;
+  layer.blue = paint(width,height,() => {
+    pen.drawImage(layer.image,0,0,width,height);
+    const pixels = pen.getImageData(0,0,pen.canvas.width,pen.canvas.height);
+    const p = pixels.data;
+    const distant = layer.depth < .33;
+    for (let i=0; i<p.length; i+=4) {
+      if (!p[i+3]) continue;
+      const r=p[i], g=p[i+1], b=p[i+2];
+      if (!distant && r > 216 && g>80) {
+        p[i] = 255;
+        p[i+1] = g > 170 ? 241 : 189;
+        p[i+2] = g > 170 ? 164 : 110;
+      } else {
+        p[i] = 1 + .21*r;
+        p[i+1] = 2 + (distant ? .54 : .76)*g;
+        p[i+2] = 5 + .69*b + .19*r;
+      }
+    }
+    pen.putImageData(pixels,0,0);
+  },.8);
+}
+
+// Screen-space debris passes in front of the lens only on the fast parts of a swing.
+function flyBy(t, night) {
+  const q = t - 1.53;
+  if (abs(q) > .71) return;
+  const x = 800 - 2380*q;
+  const dark = night ? '#0c0924' : '#1a102f';
+  place(x,730 + 235*q*q,-.075);
+  box(-1310,99,1940,320,dark);
+  box(-1310,95,1940,6,night ? '#645cd1' : '#ac4865');
+  for (let i=-7;i<4;i++) {
+    box(i*183,3,7,98,dark);
+    line(i*183,5,i*183-26,92,dark,5);
+  }
+  line(-1280,2,553,2,dark,8);
+  line(-1280,28,553,28,dark,4);
+  line(-1280,57,553,57,dark,4);
+  box(-437,56,172,46,dark);
+  box(-441,53,173,5,night ? '#3d397f' : '#673065');
+  end();
+}
+function spindrift(x,y,t,scale,night) {
+  if (t <= 0 || t > .85) return;
+  const rng = seeded(140);
+  place(x,y,0,scale);
+  pen.globalAlpha = 1-ramp(.22,.85,t);
+  for (let i=0;i<38;i++) {
+    const speed = rng(-480,480), v = rng(-230,-42);
+    const u = speed*t, h = v*t + 336*t*t;
+    if (h > 8) continue;
+    const size = rng(.54,4);
+    place(u,h,t*speed*.21);
+    polygon([0,0,-1.7*size,-size,0,-2*size,size,-size], i%3 ? ink : night ? glow : '#ffebad');
+    end();
+  }
+  for (let k=0;k<2;k++) {
+    const spread = 38 + (1-(1-t)**3) * (186+k*112);
+    oval(0,3,spread,spread*.084,null,night ? '#c1fdfb' : '#ffe998',(1-t)*2.6);
+  }
+  end();
+}
+function ledge(x,y,scale,opensRight,night) {
+  place(x,y,0,opensRight ? scale : -scale,scale);
+  const lip = night ? '#78dfef' : '#ffe67d';
+  const face = night ? '#201437' : '#46214b';
+  box(-2650,0,2650,820,ink);
+  box(-2650,0,2650,20,face);
+  box(-2650,-3,2650,4,lip);
+  box(-2650,4,2650,1.6,night ? '#694481' : '#f07a55');
+  box(-2650,17,2650,4,'#0a0a23');
+  box(-12,23,9,270,face);
+  box(-4,24,1.25,270,lip);
+  for (let i=0;i<15;i++) {
+    const d=-i*142;
+    box(d-24,0,2,20,ink);
+    box(d-22,0,1,16,night ? '#2b3160' : '#965663');
+    polygon([d-139,38,d-45,38,d-45,234,d-139,234],face);
+    box(d-124,51,60,128,'#0a0922');
+    box(d-119,55,49,35,night ? '#39236b' : '#572a58');
+    box(d-119,56,49,6,night ? '#273779' : '#944566');
+    box(d-119,96,49,9,night ? '#e54b94' : '#bd5276');
+    box(d-98,54,4,104,ink);
+  }
+  end();
+}
+// Solve the hip, knee and ankle angles from planted feet. This keeps both
+// shoes in contact with the roof as the legs compress and extend.
+function grounded(crouch, lean, time, rise=0) {
+  const body = (9 + 45*crouch + lean) * rad;
+  const height = 118 - 69*crouch + rise*8 + 1.5*sin(time * 4.1);
+  const legs = [true,false].map(far => {
+    const hip = relative(far ? 6 : -6,-2,body);
+    const x = (far ? 57 : -51) - hip.x, y = height - hip.y;
+    const direction = atan2(x,y);
+    const bend = Math.acos(clamp((x*x + y*y - 68*68 - 67*67)/(2*68*67),-1,1));
+    const thigh = direction + atan2(67*sin(bend),68+67*cos(bend));
+    return [body+thigh,bend,thigh-bend];
+  });
+  const lift = {shoulder:point(18,-82), upper:(26+55*crouch+3*sin(time*4))*rad, bend:(21+3*crouch)*rad};
+  const free = {shoulder:point(-11,-79),upper:(-14+52*crouch+3*cos(time*3))*rad, bend:(24-16*crouch)*rad};
+  return {body, legs, lift, free, height, chin: (-15-29*crouch+4*sin(2*time))*rad};
+}
+function drawGrounded(x,y,scale,pose,t) {
+  oval(x,y,79*scale,3.8*scale,ink+'bc');
+  place(x,y-(pose.height+15)*scale,0,scale);
+  drawCharacter({tilt:.05,phase:3.96,tethered:false}, pose,t);
+  end();
+}
+
+// The five shots. Camera positions are in the same 1600-by-900 frame as the city.
+function blendPose(from,to,k) {
+  function armBetween(a,b) {
+    return {shoulder:a.shoulder,upper:mix(a.upper,b.upper,k),bend:mix(a.bend,b.bend,k)};
+  }
+  return {
+    body:mix(from.body,to.body,k),chin:mix(from.chin,to.chin,k),
+    yaw:mix(from.yaw ?? .56,to.yaw ?? .6,k),
+    legs:from.legs.map((l,i)=>l.map((v,j)=>mix(v,to.legs[i][j],k))),
+    lift:armBetween(from.lift,to.lift),free:armBetween(from.free,to.free)
+  };
+}
+function opening(t) {
+  suit = daylight;
+  const pull = ramp(1.38,3.8,t);
+  const coil = ramp(3.64,4.59,t);
+  const spring = ramp(4.59,5.02,t);
+  const air = max(0,t-5);
+  const takeoff = ramp(4.99,5.44,t);
+  const crouch = clamp(.09+.91*coil-.99*spring);
+  const pose = grounded(crouch,2 + spring * 9,t);
+  const focus = ramp(.64,1.08,t);
+  pose.yaw = .045 + focus*.69;
+  pose.chin = (-4 - 15*focus - crouch*33 + 3*sin(3*t))*rad;
+  pose.alert = 1.07 - .31*ramp(.92,1.14,t) + .21*ramp(1.6,2.1,t);
+  pose.free.upper -= 28*rad*coil;
+  pose.lift.upper += 21*rad*coil;
+  const cam = {zoom:1.55, w:t*.31,roll:mix(-.06,.046,pull)};
+  const pos = {x:-1340 + 100*t + air*680, y:-331+17*t+air*213};
+  drawCity(pos,cam,t);
+  const closeZoom = 11.6 - .82 * min(2,t);
+  const scale = Math.exp(mix(Math.log(closeZoom),Math.log(1.93),pull)) - .3*air;
+  const face = relative(11,-123,pose.body);
+  const x = mix(775-face.x*scale,470 + spring*20,pull);
+  const headHeight = pose.height + 15 - face.y;
+  const y = mix(424,741-headHeight*1.93,pull) + headHeight*scale;
+  const edge = x + 110*scale - 1190*air;
+  ledge(edge,y+air*138,scale,true,false);
+  if (t <= 5) {
+    drawGrounded(x,y,scale,pose,t);
+    const eye = plus(face,relative(-6,1,pose.chin+pose.body));
+    const flare = ramp(.82,1,t) * (1-ramp(1,1.34,t));
+    if (flare>0) {
+      const px = x+(eye.x+(t-1)*21)*scale, py = y+(eye.y-pose.height-15)*scale;
+      halo(px,py,155*flare,'#ffffe798','#fff5dc00');
+      sparkle(px,py,67*flare,'#fffdfa');
+      polygon([px-196*flare,py,px,py-2,px+196*flare,py,px,py+2],'#fffae7b0');
+    }
+  } else {
+    const local = 9+air;
+    const jump = trajectory(local);
+    const target = rig(jump,local);
+    target.body += TAU;
+    const body = blendPose(pose,target,takeoff);
+    const heroX = x + air*203;
+    const heroY = y-(pose.height+15)*scale - 560*air + 510*air*air;
+    spindrift(edge-80*scale,y+air*138,air,scale,false);
+    place(heroX,heroY,0,scale);
+    if (air>.55) drawThread(jump,target,local);
+    drawCharacter(jump,body,local);
+    end();
+  }
+  sparks(t,false);
+}
+function swingShot(seconds,night) {
+  suit = night ? evening : daylight;
+  // Catch, bottom of the arc, release and apex on beats 0, 3, 6 and 9.
+  const k = seconds/sceneSeconds;
+  const swingTime = k < .5 ? 2*k*arcSeconds : arcSeconds + (2*k-1)*airSeconds;
+  const t = (night ? 5 : 0) + min(4.99999,swingTime);
+  const pos = trajectory(t), cam = camera(t,pos);
+  if (night) {
+    cam.zoom += .19 + .56*ramp(2.42,4.23,seconds);
+    cam.roll -= .18*cos(PI*k);
+    cam.y += 39;
+  } else {
+    cam.zoom += .19*sin(PI*k);
+    cam.roll += .075 * sin(TAU*k);
+  }
+  drawCity(pos,cam,t,night);
+  const speed = (.3+.68*(sin(PI*swingTime / arcSeconds)**2)) * (1-ramp(2,2.8,swingTime));
+  streaks(seconds,speed,cam.roll-.65*pos.tilt,night);
+  if (night && seconds>=5.17) {
+    // Stretch out for the roof as the last revolution finishes.
+    const pose = rig(pos,t);
+    const reach = ramp(5.17,6.04,seconds);
+    pose.lift.upper = mix(pose.lift.upper,105*rad,reach);
+    pose.lift.bend = mix(pose.lift.bend,14*rad,reach);
+    pose.free.upper = mix(pose.free.upper,-66*rad,reach);
+    pose.legs[0]=pose.legs[0].map((v,i)=>mix(v,[12,73,25][i]*rad,reach));
+    place(cam.x,cam.y,cam.roll,cam.zoom);
+    drawCharacter({...pos,phase:3.85},pose,t);
+    end();
+  } else {
+    drawHero(pos,cam,t);
+  }
+  flyBy(seconds,night);
+  sparks(seconds,night);
+}
+// A landing compresses through the knees, followed by a small, damped recoil.
+function ending(t) {
+  suit = evening;
+  const hit = t-.5;
+  const settle = ramp(.88,2.68,t);
+  const cameraMove = ramp(.69,3.44,t);
+  const shake = hit>0 ? 16*sin(hit*80)*Math.exp(-hit*8) : 0;
+  const cam = {zoom:1.49,w:2.1+t*.5,roll:.13*(1-cameraMove) - .035};
+  const pos = {x:2048+180*cameraMove + min(hit,0)*520, y:-211 + .2*shake + 80*cameraMove};
+  drawCity(pos,cam,t,true);
+  const scale = mix(2.62,1.91,cameraMove);
+  const x = mix(704,1186,cameraMove) + 580*min(hit,0);
+  const y = 732 + 33*cameraMove + shake;
+  const crouch = clamp(.8 + .2*ramp(0,.14,hit) - .95*settle);
+  const landed = grounded(crouch,-3-6*settle,t,settle);
+  landed.yaw = .84 - ramp(1.15,2.9,t)*1.12;
+  landed.chin = rad * (-22*crouch + 18*ramp(.5,1.2,t) - 25*settle + 2.45*sin(t*3));
+  const stand = ramp(1.59,2.91,t);
+  landed.free.upper = mix(landed.free.upper - rad*10*crouch,-60*rad,stand);
+  landed.free.bend = mix(landed.free.bend,110*rad,stand);
+  landed.lift.upper = mix(15+79*crouch,62,stand)*rad;
+  landed.lift.bend = mix(22-12*crouch,-113,stand)*rad;
+  landed.fists = t>1.91;
+  const floorX = 404 + 429*cameraMove - 700*min(hit,0);
+  ledge(floorX,y,scale,false,true);
+  if (hit<0) {
+    const flight = trajectory(9.78);
+    const initial = rig(flight,9.78);
+    initial.body += TAU;
+    initial.lift.upper = 109*rad;
+    const pose = blendPose(initial,landed,ramp(-.55,0,hit));
+    const h = y - (landed.height+15)*scale + hit*888 + hit*hit*750;
+    place(x,h,0,scale);
+    drawCharacter({...flight,phase:3.8},pose,t);
+    end();
+  } else {
+    drawGrounded(x,y,scale,landed,t);
+    spindrift(x,y,hit,scale,true);
+  }
+  sparks(24+t,true);
+  if (t>2.91) titleCard(t-3);
+}
+
+// Letterforms are paths so the cover and end panel look the same offline.
+const type = {
+  S:[65,'M62 7 L55 28 Q40 17 26 21 Q15 27 30 35 L49 45 Q67 54 63 77 Q60 108 2 96 L6 73 Q29 86 39 76 Q46 69 31 62 L13 51 Q-3 40 3 19 Q10 -9 62 7Z'],
+  P:[65,'M2 1 L36 1 Q65 1 65 34 Q66 65 30 65 L25 65 L25 99 L2 99Z M25 21 L25 46 L33 46 Q43 46 43 33 Q43 21 32 21Z'],
+  I:[38,'M1 1 H36 V16 L30 18 V82 L36 84 V99 H1 V84 L7 82 V18 L1 16Z'],
+  D:[70,'M2 1 H28 Q69 -1 69 50 Q69 99 30 99 H2Z M25 21 V79 H31 Q46 79 46 50 Q46 21 30 21Z'],
+  E:[59,'M2 1 H57 L55 22 H25 V39 H51 V59 H25 V78 H58 L56 99 H2Z'],
+  R:[69,'M2 1 H35 Q64 1 64 32 Q64 51 49 58 L69 97 L44 100 L27 63 H25 V99 H2Z M25 21 V44 H31 Q42 44 42 32 Q42 21 31 21Z'],
+  '-':[38,'M1 44 H37 L36 61 H0Z'],
+  M:[89,'M2 99 V1 H27 L44 42 L61 1 H86 V99 H64 V45 L46 84 H41 L24 45 V99Z'],
+  A:[73,'M-1 99 L24 1 H49 L74 99 H50 L46 79 H25 L21 99Z M29 61 H43 L36 24Z'],
+  N:[73,'M2 1 H23 L50 54 V1 H71 V99 H50 L23 47 V99 H2Z'],
+  F:[58,'M2 1 H58 L54 22 H25 V42 H51 V63 H25 V99 H2Z'],
+  T:[65,'M0 1 H65 V22 H44 V99 H21 V22 H0Z'],
+  H:[71,'M2 1 H25 V38 H46 V1 H69 V99 H46 V60 H25 V99 H2Z'],
+  O:[74,'M37 -1 C69 -1 73 23 73 50 C73 76 69 101 37 101 C5 101 1 77 1 50 C1 21 5 -1 37 -1Z M37 20 Q24 20 24 50 Q24 79 37 79 Q50 79 50 50 Q50 20 37 20Z'],
+  U:[70,'M2 1 H25 V66 Q25 80 35 80 Q45 80 45 66 V1 H68 V68 Q68 101 35 101 Q2 101 2 68Z'],
+  ' ':[29,'']
+};
+function word(letters,x,y,width,blue) {
+  const size = [...letters].reduce((sum,c)=>sum+type[c][0]+6,0)-6;
+  place(x,y,0,width/size);
+  pen.transform(1,0,-.045,1,0,0);
+  const edge = blue ? '#102555' : '#720817';
+  const extrusion = blue ? '#3576bb' : '#eb1831';
+  const front = gradient(-50,50,[[0,'#fffef7'],[.56,'#fffdf9'],[1,blue ? '#bed5f5' : '#f8dddd']]);
+  for (const [depth,fill,stroke,lineWidth] of [[11,'#090d1e','#090d1e',10],[8,edge,edge,7],[4,extrusion,edge,6],[0,front,edge,4]]) {
+    let at = -size/2;
+    for (const letter of letters) {
+      const [advance,d] = type[letter];
+      const center = at+advance/2;
+      place(at+depth*(.62-center/size),-50+depth);
+      if (d) shape(d,fill,stroke,lineWidth);
+      end();
+      at += advance+6;
+    }
+  }
+}
+function titleCard(t,poster = false) {
+  const x = poster ? 428 : 496;
+  const enter = 1-ramp(-.09,.5,t);
+  const thump = t<1 ? 0 : sin((t-1)*23) * Math.exp(-7*(t-1));
+  place(x,poster ? 343 : 411, -.052, 1+.115*thump);
+  word('SPIDER-MAN',-930*enter,-38,poster ? 744 : 842,false);
+  if (t>.4) {
+    const k = ramp(.41,1,t);
+    pen.globalAlpha = k;
+    word('AFTER HOURS',380*(1-k),96,(poster ? 533 : 578)*(1+.3*(1-k)),true);
+  }
+  end();
+  if (t>=1 && t<1.38) {
+    const s = sin((t-1)*PI/.38);
+    sparkle(x+326,321,58*s,'#ffffff');
+    halo(x+326,321,95*s,'#fffdebe0','#fffdeb00');
+  }
+}
+const redDots = dots(5,2.1,'#6d0a2da8');
+const blueDots = dots(5,2.45,'#040f383b');
+function panelEdge(x,lean) {
+  const half = lean*.5;
+  for (const [w,color] of [[20,outline],[12,'#fff8e5']]) {
+    polygon([x-half-w,-2,x-half+w,-2,x+half+w,902,x+half-w,902],color);
+  }
+}
+function drawPoster() {
+  pen.setTransform(canvas.width/W,0,0,canvas.height/H,0,0);
+  pen.lineJoin = pen.lineCap = 'round';
+  suit = daylight;
+  const pos = trajectory(.63), cam = camera(.63,pos);
+  cam.roll = -.15;
+  cam.zoom = 2.42;
+  cam.x = 1173;
+  cam.y = 531;
+  drawCity({...pos,x:pos.x+950,y:-38},cam,1.3);
+  const panel = [0,0,991,0,771,H,0,H];
+  polygon(panel,gradient(0,900,[[0,'#143663'],[1,'#071532']]));
+  polygon(panel,blueDots);
+  const corner = [0,0,989,0,967,86,0,192];
+  polygon(corner,'#e1243a');
+  polygon(corner,redDots);
+  line(-4,192,957,86,outline,33);
+  line(-4,192,957,86,'#fff8e5',19);
+  panelEdge(881,-220);
+  place(cam.x,cam.y,cam.roll,cam.zoom);
+  const hero = rig(pos,.63);
+  hero.yaw = .25;
+  hero.alert = 1.03;
+  drawThread(pos,hero,.63);
+  drawCharacter(pos,hero,.63);
+  end();
+  titleCard(3,true);
+}
+function shot(index,t) {
+  switch (index) {
+    case 0: opening(t); break;
+    case 1: swingShot(t,false); break;
+    case 2: suit = evening; drawAvenue(t); break;
+    case 3: swingShot(t,true); break;
+    case 4: ending(t); break;
+  }
+}
+function draw(seconds) {
+  if (fastComposite) {
+    const angle = running ? .035*sin(PI*seconds/3) : 0;
+    canvas.style.transform = angle ? 'rotate('+angle+'rad) scale('+(1+abs(angle)*1.8)+')' : '';
+  }
+  pen.setTransform(canvas.width/W,0,0,canvas.height/H,0,0);
+  pen.lineJoin = pen.lineCap = 'round';
+  const boundary = Math.round(seconds/sceneSeconds);
+  const offset = seconds - boundary*sceneSeconds;
+  if (boundary>0 && boundary<5 && abs(offset)<beat*.68) {
+    // At the cut both scenes live in the frame, separated by a paper gutter.
+    const slide = ramp(-.68,.68,offset/beat);
+    const x = mix(1950,-350,slide);
+    const lean = boundary%2 ? 326 : -326;
+    shot(boundary-1,min(sceneSeconds-.0001,sceneSeconds+offset));
+    pen.save();
+    pen.beginPath();
+    pen.moveTo(x-lean/2,0);
+    pen.lineTo(W+620,0);
+    pen.lineTo(W+620,H);
+    pen.lineTo(x+lean/2,H);
+    pen.closePath();
+    pen.clip();
+    shot(boundary,max(0,offset));
+    pen.restore();
+    panelEdge(x,lean);
+  } else {
+    const scene = min(4,floor(seconds/sceneSeconds));
+    shot(scene,seconds-scene*sceneSeconds);
+  }
+}
+// Player controls. Web Audio is the master clock, including after a seek.
+// Frames are sampled at 60 fps. A slower display can skip frames without drifting.
+const byId = id => document.getElementById(id);
+const playButton = byId('play'), begin = byId('begin'), seek = byId('seek');
+const heading = begin.querySelector('span');
+const audioReady = makeScore().catch(() => null);
+let audio, outputGain, source, score, startClock, waitingForAudio = false;
+let position = 0, running = false, poster = true, muted = false, frameId, idle;
+let rendered = -1, timedFrames = 0, sampleStart;
+function clock() { return audio ? audio.currentTime : performance.now() / 1000 }
+function show(t) {
+  position = clamp(t,0,duration);
+  const number = min(duration * framesPerSecond, floor(position * framesPerSecond + .00001));
+  if (rendered !== number) {
+    draw(number / framesPerSecond);
+    rendered = number;
+    seek.value = position;
+    byId('time').value = '0:' + String(floor(position)).padStart(2,'0') + ' / 0:30';
+  }
+}
+function controls() {
+  byId('playIcon').setAttribute('d', running ? 'M8 5v14M16 5v14' : 'M7 5L18 12L7 19Z');
+  byId('playIcon').setAttribute('fill',running ? 'none' : 'currentColor');
+  playButton.setAttribute('aria-label',running ? 'Pause' : 'Play');
+  begin.hidden = !poster;
+  heading.textContent = waitingForAudio ? 'Starting…' : muted ? 'Play' : 'Play with sound';
+  byId('volume').setAttribute('aria-label',muted ? 'Unmute' : 'Mute');
+  byId('waves').setAttribute('d',muted ? 'M16 9l6 6m0-6-6 6' : 'M16 8q4 4 0 8M19 5q7 7 0 14');
+}
+function wake() {
+  document.body.classList.remove('quiet');
+  clearTimeout(idle);
+  if (running) idle = setTimeout(() => document.body.classList.add('quiet'), 1450);
+}
+function silence() {
+  if (source) {
+    source.stop();
+    source.disconnect();
+    source = null;
+  }
+}
+function pause() {
+  if (running) show(clock() - startClock);
+  running = false;
+  if (fastComposite && !poster) draw(position);
+  waitingForAudio = false;
+  cancelAnimationFrame(frameId);
+  silence();
+  controls();
+  wake();
+}
+function tick() {
+  if (!running) return;
+  if (!fastComposite && timedFrames < 10) {
+    if (!timedFrames) sampleStart = performance.now();
+    if (++timedFrames === 10) fastComposite = performance.now()-sampleStart > 305;
+  }
+  show(clock() - startClock);
+  if (position === duration) pause();
+  else frameId = requestAnimationFrame(tick);
+}
+function sync() {
+  silence();
+  const when = clock() + .022;
+  startClock = when - position;
+  if (audio && score && position < duration) {
+    source = audio.createBufferSource();
+    source.buffer = score;
+    source.connect(outputGain);
+    source.start(when,position);
+  }
+}
+async function play() {
+  if (running || waitingForAudio) return;
+  waitingForAudio = true;
+  controls();
+  try {
+    if (!audio) {
+      audio = new AudioContext();
+      outputGain = audio.createGain();
+      outputGain.gain.value = muted ? 0 : 1;
+      outputGain.connect(audio.destination);
+    }
+    await audio.resume();
+    score = await audioReady;
+  } catch {
+    audio = null;
+  }
+  if (!waitingForAudio) return;
+  waitingForAudio = false;
+  poster = false;
+  running = true;
+  timedFrames = 0;
+  if (position >= duration) position = 0;
+  if (!audio || !score) {
+    muted = true;
+    byId('volume').disabled = true;
+    byId('volume').title = 'Audio unavailable in this browser';
+  }
+  controls();
+  wake();
+  sync();
+  tick();
+}
+function toggle() {
+  if (running || waitingForAudio) pause();
+  else play();
+}
+function jump(t) {
+  poster = false;
+  show(t);
+  if (running) sync();
+  controls();
+  wake();
+}
+function mute() {
+  muted = !muted;
+  if (outputGain) outputGain.gain.setTargetAtTime(muted ? 0 : 1, audio.currentTime, .009);
+  controls();
+  wake();
+}
+function fullscreen() {
+  if (!document.fullscreenEnabled) return;
+  if (document.fullscreenElement) document.exitFullscreen();
+  else document.documentElement.requestFullscreen();
+}
+begin.addEventListener('click', play);
+canvas.addEventListener('click', toggle);
+playButton.addEventListener('click', toggle);
+byId('restart').addEventListener('click', () => { jump(0); play() });
+byId('volume').addEventListener('click',mute);
+byId('full').addEventListener('click',fullscreen);
+byId('full').hidden = !document.fullscreenEnabled;
+seek.addEventListener('input', () => jump(Number(seek.value)));
+document.addEventListener('pointermove',wake);
+document.addEventListener('pointerdown',wake);
+document.addEventListener('visibilitychange', () => { if (document.hidden && running) pause() });
+document.addEventListener('keydown', e => {
+  if (e.altKey || e.ctrlKey || e.metaKey) return;
+  if (e.code === 'Space' && e.target.matches('button:focus-visible')) return;
+  switch (e.code) {
+    case 'Space': toggle(); break;
+    case 'KeyR': jump(0); play(); break;
+    case 'KeyM': mute(); break;
+    case 'KeyF': fullscreen(); break;
+    case 'ArrowRight': jump(position + (running ? 1 : 1/framesPerSecond)); break;
+    case 'ArrowLeft': jump(position - (running ? 1 : 1/framesPerSecond)); break;
+    default: return;
+  }
+  e.preventDefault();
+});
+byId('source').href = location.href.split('#')[0];
+controls();
+drawPoster();
+</script>
+</body>
+</html>
