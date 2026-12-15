@@ -460,6 +460,20 @@ function makeFoot(parent,mats) {
     root.quaternion.copy(foot)
   }
 }
+const wristMatrix=new T.Matrix4()
+export function wristRotation({bones,grip,turn,side},basis) {
+  if(!basis){
+    const upper=bones[1].clone().sub(bones[0]).normalize()
+    const direction=bones[2].clone().sub(bones[1]).normalize()
+    const axis=cross(upper,direction).normalize()
+    basis={axis,direction,normal:cross(direction,axis).normalize()}
+  }
+  const low=Math.max(-grip,0)
+  const down=basis.direction.clone().negate()
+  wristMatrix.makeBasis(basis.axis,down,basis.normal)
+  return new T.Quaternion().setFromRotationMatrix(wristMatrix)
+    .multiply(rot(-4-52*low,side*(turn+39*low),-side*4))
+}
 function makeHand(parent,mats,side) {
   const hand=new T.Group()
   parent.add(hand)
@@ -499,17 +513,12 @@ function makeHand(parent,mats,side) {
     }
     fingers.push({base,joints})
   }
-  const m=new T.Matrix4()
   return (pose,basis)=>{
-    const {bones,grip,plant,turn}=pose
-    const down=basis.direction.clone().negate()
-    const palm=basis.normal
+    const {bones,grip,plant}=pose
     const low=Math.max(-grip,0)
     hand.position.copy(bones[2])
-    hand.quaternion.setFromRotationMatrix(m.makeBasis(basis.axis,down,palm))
-    hand.quaternion.multiply(rot(-4-52*low,side*(turn+39*low),-side*4))
-    if (pose.hand) hand.quaternion.copy(pose.hand)
-    if (plant>0) hand.quaternion.slerp(rot(-63,-14,0),plant)
+    hand.quaternion.copy(pose.hand||wristRotation(pose,basis))
+    if (plant>0) hand.quaternion.slerp(pose.ground||rot(-63,-14,0),plant)
     // Attachment on the palm side of the wrist moves into the crook between
     // thumb and index finger on closing. This also anchors the web in POV.
     pose.lineOrigin=offset(hand.position,hand.quaternion,

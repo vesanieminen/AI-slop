@@ -1,7 +1,7 @@
 import {ease} from './math.js'
 
 // Letterforms are paths so the cover and end panel look the same offline.
-const type = {
+export const type = {
   S:[65,'M62 7 L55 28 Q40 17 26 21 Q15 27 30 35 L49 45 Q67 54 63 77 Q60 108 2 96 L6 73 Q29 86 39 76 Q46 69 31 62 L13 51 Q-3 40 3 19 Q10 -9 62 7Z'],
   P:[65,'M2 1 L36 1 Q65 1 65 34 Q66 65 30 65 L25 65 L25 99 L2 99Z M25 21 L25 46 L33 46 Q43 46 43 33 Q43 21 32 21Z'],
   I:[38,'M1 1 H36 V16 L30 18 V82 L36 84 V99 H1 V84 L7 82 V18 L1 16Z'],
